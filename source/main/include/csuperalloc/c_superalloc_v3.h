@@ -147,6 +147,13 @@ namespace ncore
         // the allocator remains valid only for retrying shutdown.
         bool shutdown(allocator_t* allocator);
 
+        void* allocate(allocator_t* a, u32 size);
+        void deallocate(allocator_t* a, void* item);
+
+        void set_tag(allocator_t* a, void* ptr, u32 assoc) ;
+        u32  get_tag(allocator_t* a, void* ptr);
+
+
         namespace ntest
         {
             bool                build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count);
