@@ -136,7 +136,7 @@ namespace ncore
         bool validate_alloc_configs(const alloc_config_t* configs, u32 count, u32 D);
 
         // managed_size must be a nonzero multiple of 16 MiB; pool_size must be a
-        // power of two, at least 8192 and one system page. D must be 2 or 4;
+        // power of two, at least 8192 and one system page. D must be 2, 4 or 8;
         // minimum_size and alignment must both be 8.
         // Configs can be checked separately with validate_alloc_configs.
         // Creation can still fail for invalid size/pool arguments or memory

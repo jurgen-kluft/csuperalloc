@@ -22,7 +22,7 @@ Note: Actually we can re-use the meta-data of chunk_t and block_t since a region
 - A space can hold N regions
 - A region can hold N chunks/blocks
 
-Allocation sizes are computed based on a divisor (D is 4 or 8), and an allocation range is defined as (1 << N, 1 << (N+1)). There are thus D number of sizes in an allocation range.
+Allocation sizes are computed based on a divisor (D is 2, 4 or 8), and an allocation range is defined as (1 << N, 1 << (N+1)). There are thus D number of sizes in an allocation range.
 
 Example: If D is 4, then an allocation range (64, 128) will have 4 allocation sizes: 64, 80, 96, 112.
 A chunk is allocated for an allocation range, this means that the maximum number of allocations it can hold is determined by the size of the chunk and the smallest allocation size within that range, (chunk-size / (1 << N)). So the bitvec data should have enough bits to track all possible allocations within the chunk.
@@ -41,17 +41,4 @@ The item stride and usable item capacity are computed for each bin at allocator 
 Chunk creation commits the entire chunk before publishing it; failure leaves the region and lists unchanged. Allocation reuses freed bitmap entries before virgin indices and removes a full chunk from the not-full-list head. Freeing an item returns it to the bitmap and puts a previously full chunk back on the not-full list. Chunk-list push and pop operate on the appropriate bin in LIFO order; pop returns null for an empty list. Empty chunks remain committed and available for reuse. Chunk decommit on free, tags, block allocation and the top-level allocation and deallocation functions remain unfinished.
 
 Freeing a block decommits its committed pages, returns its metadata and slot to their free lists, and makes a previously full region active again. If decommit fails, the block and its region metadata remain allocated for retry.
-
-Note: We make array's of u32[] reusable, this should make the reusability of chunks and regions a lot more likely.
-      We make an array of power-of-two sized reusable arrays, which would allow us to efficiently manage and recycle memory for chunks and regions of different sizes.
-      Although chunks need an array of u64 for m_o_bin1, we can look for a free array with (size << 1), since each u64 element can be represented by two u32 elements in the reusable array pool.
-```c++
-          struct array_t
-          {
-              u32 m_next;       // We can put a free array in a free list
-              u32 m_capacity;   // The capacity of the array
-              // u32 m_array[]; // The array of elements (in-memory after the struct)
-          };
-```
-
 

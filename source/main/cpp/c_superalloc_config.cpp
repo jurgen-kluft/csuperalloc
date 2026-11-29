@@ -254,29 +254,29 @@ namespace ncore
                 binconfig_t( 6*cMB, c32MB),             binconfig_t( 6*cMB + 512*cKB, c32MB),   // 164, 165
                 binconfig_t( 7*cMB, c32MB),             binconfig_t( 7*cMB + 512*cKB, c32MB),   // 166, 167
                 binconfig_t( 8*cMB, c32MB),             binconfig_t( 9*cMB, c32MB),             // 168, 169
-                binconfig_t( 10*cKB, c32MB),            binconfig_t( 11*cMB, c32MB),            // 170, 171
+                binconfig_t( 10*cMB, c32MB),            binconfig_t( 11*cMB, c32MB),            // 170, 171
                 binconfig_t( 12*cMB, c32MB),            binconfig_t( 13*cMB, c32MB),            // 172, 173
                 binconfig_t( 14*cMB, c32MB),            binconfig_t( 15*cMB, c32MB),            // 174, 175
                 binconfig_t( 16*cMB, c32MB),            binconfig_t( 18*cMB, c32MB),            // 176, 177
                 binconfig_t( 20*cKB, c32MB),            binconfig_t( 22*cMB, c32MB),            // 178, 179
                 binconfig_t( 24*cMB, c32MB),            binconfig_t( 26*cMB, c32MB),            // 180, 181
-                binconfig_t( 28*cMB, c32MB),            binconfig_t( 30*cKB, c32MB),            // 182, 183
+                binconfig_t( 28*cMB, c32MB),            binconfig_t( 30*cMB, c32MB),            // 182, 183
                 binconfig_t( 32*cMB, c32MB),            binconfig_t( 36*cMB, c128MB),           // 184, 185
-                binconfig_t( 40*cKB, c128MB),           binconfig_t( 44*cMB, c128MB),           // 186, 187
+                binconfig_t( 40*cMB, c128MB),           binconfig_t( 44*cMB, c128MB),           // 186, 187
                 binconfig_t( 48*cMB, c128MB),           binconfig_t( 52*cMB, c128MB),           // 188, 189
-                binconfig_t( 56*cMB, c128MB),           binconfig_t( 60*cKB, c128MB),           // 190, 191
+                binconfig_t( 56*cMB, c128MB),           binconfig_t( 60*cMB, c128MB),           // 190, 191
                 binconfig_t( 64*cMB, c128MB),           binconfig_t( 72*cMB, c128MB),           // 192, 193
-                binconfig_t( 80*cKB, c128MB),           binconfig_t( 88*cMB, c128MB),           // 194, 195
+                binconfig_t( 80*cMB, c128MB),           binconfig_t( 88*cMB, c128MB),           // 194, 195
                 binconfig_t( 96*cMB, c128MB),           binconfig_t( 104*cMB, c128MB),          // 196, 197
                 binconfig_t( 112*cMB, c128MB),          binconfig_t( 120*cMB, c128MB),          // 198, 199
                 binconfig_t( 128*cMB, c128MB),          binconfig_t( 144*cMB, c512MB),          // 200, 201
                 binconfig_t( 160*cMB, c512MB),          binconfig_t( 176*cMB, c512MB),          // 202, 203
                 binconfig_t( 192*cMB, c512MB),          binconfig_t( 208*cMB, c512MB),          // 204, 205
-                binconfig_t( 224*cMB, c512MB),          binconfig_t( 240*cKB, c512MB),          // 206, 207
+                binconfig_t( 224*cMB, c512MB),          binconfig_t( 240*cMB, c512MB),          // 206, 207
                 binconfig_t( 256*cMB, c512MB),          binconfig_t( 288*cMB, c512MB),          // 208, 209
                 binconfig_t( 320*cMB, c512MB),          binconfig_t( 352*cMB, c512MB),          // 210, 211
                 binconfig_t( 384*cMB, c512MB),          binconfig_t( 416*cMB, c512MB),          // 212, 213
-                binconfig_t( 448*cMB, c512MB),          binconfig_t( 480*cKB, c512MB),          // 214, 215
+                binconfig_t( 448*cMB, c512MB),          binconfig_t( 480*cMB, c512MB),          // 214, 215
             };
             static const s32 c_num_binconfigs = sizeof(c_abinconfigs) / sizeof(binconfig_t);
             // clang-format on
