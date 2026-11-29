@@ -43,11 +43,6 @@ static allocator_t* initialize_test(u64 managed_size, u32 pool_size)
     return create_allocator(managed_size, pool_size, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2);
 }
 
-static chunk2_t* chunk_info(allocator_t* a, chunk_t* chunk)
-{
-    return (chunk2_t*)(a->m_arena_memory_base + chunk->m_o_chunk2);
-}
-
 static const bin_config_t* reference_bin(const allocator_t* a, u32 request)
 {
     if (request == 0)
@@ -96,12 +91,12 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a->m_num_region_configs > 0);
             CHECK_EQUAL((s8)24, a->m_min_region_sizeshift);
             CHECK_EQUAL((s8)15, a->m_arena_size_sizeshift);
-            CHECK_EQUAL((u64)pool_size * 12, a->m_arena_memory_size);
+            CHECK_EQUAL((u64)pool_size * cArenaPoolCount, a->m_arena_memory_size);
             CHECK_TRUE((byte*)a == a->m_config_memory_base);
             CHECK_TRUE((byte*)a->m_chunk_config_array == (byte*)(a + 1));
             CHECK_TRUE((byte*)a->m_region_config_array == (byte*)(a + 1) + 256 * sizeof(chunk_config_t));
             CHECK_TRUE((byte*)a->m_bin_config_array == (byte*)(a + 1) + 256 * (sizeof(chunk_config_t) + sizeof(region_config_t)));
-            CHECK_TRUE((byte*)(a->m_item_info_per_alloc_index + a->m_num_bin_configs) == (byte*)a->m_o_region_lookup_array);
+            CHECK_TRUE((byte*)(a->m_unused_o_region_per_region_index + a->m_num_region_configs) == (byte*)a->m_o_region_lookup_array);
             CHECK_EQUAL((u32)0xffffffff, a->m_o_region_lookup_array[0]);
             CHECK_EQUAL((u32)0xffffffff, a->m_o_region_lookup_array[1]);
 
@@ -111,9 +106,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             {
                 const alloc_config_t& config = s_test_configs[i];
                 const bin_config_t& bin = a->m_bin_config_array[i];
-                CHECK_EQUAL((u8)i, bin.m_alloc_size_index);
-                CHECK_EQUAL((u8)0, bin.m_reserved);
-                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_alloc_index[config.m_alloc_size_index]);
+                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[config.m_alloc_size_index]);
                 CHECK_TRUE(bin.m_chunk_cfg_index < a->m_num_chunk_configs);
                 CHECK_TRUE(bin.m_region_cfg_index < a->m_num_region_configs);
                 if (bin.m_chunk_cfg_index < a->m_num_chunk_configs && bin.m_region_cfg_index < a->m_num_region_configs)
@@ -171,12 +164,12 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_EQUAL((u32)0xffffffff, a->m_active_o_region_per_region_index[i]);
                 CHECK_EQUAL((u32)0xffffffff, a->m_unused_o_region_per_region_index[i]);
             }
-            for (u32 i = 0; i < 12; ++i)
+            for (u32 i = 0; i < cArenaPoolCount; ++i)
             {
                 const arena_pool_t& pool = a->m_arenas[i];
                 CHECK_TRUE(pool.m_memory_base == a->m_arena_memory_base + i * pool_size);
                 CHECK_TRUE(pool.m_memory_cursor == pool.m_memory_base);
-                CHECK_EQUAL((u16)(i == 0 ? 24 : (u32)1 << (i + 2)), pool.m_allocation_size);
+                CHECK_EQUAL((u16)(i == cChunkArenaIndex ? (sizeof(chunk_t) + 7) & ~(uint_t)7 : i == cRegionArenaIndex ? sizeof(region_t) : i == cBlockArenaIndex ? sizeof(block_t) : (u32)1 << i), pool.m_allocation_size);
                 CHECK_EQUAL((u32)0, pool.m_committed_pages);
                 CHECK_EQUAL((u32)(pool_size / v_alloc_get_page_size()), pool.m_reserved_pages);
                 CHECK_EQUAL((u32)0xffffffff, pool.m_free_list);
@@ -234,6 +227,23 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_FALSE(s_build_region_configs(configs, 256, regions, presence, region_count));
         }
 
+        UNITTEST_TEST(validates_user_allocation_configs)
+        {
+            alloc_config_t configs[] = {{0, 24, 14, 10}, {1, 24, 14, 10}};
+            CHECK_TRUE(validate_alloc_configs(configs, DARRAYSIZE(configs), 2));
+            CHECK_FALSE(validate_alloc_configs(nullptr, 1, 2));
+            CHECK_FALSE(validate_alloc_configs(configs, 0, 2));
+            CHECK_FALSE(validate_alloc_configs(configs, DARRAYSIZE(configs), 3));
+
+            configs[0].m_alloc_size_index = 1;
+            CHECK_TRUE(validate_alloc_configs(configs, DARRAYSIZE(configs), 2));
+            configs[0].m_alloc_size_index = 0;
+            configs[1].m_alloc_size_index = 0;
+            CHECK_FALSE(validate_alloc_configs(configs, DARRAYSIZE(configs), 2));
+            configs[1].m_alloc_size_index = 2;
+            CHECK_FALSE(validate_alloc_configs(configs, DARRAYSIZE(configs), 2));
+        }
+
         UNITTEST_TEST(rejects_invalid_configuration_inputs)
         {
             alloc_config_t configs[114] = {{0, 24, 14, 11}, {1, 24, 14, 10}};
@@ -245,6 +255,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_NULL(create_allocator(size, 32768, configs, 2, 16, 8, 2));
             CHECK_NULL(create_allocator(size, 32768, configs, 2, 8, 16, 2));
             CHECK_NULL(create_allocator(size, 32768, configs, 2, 8, 8, 3));
+            configs[1].m_alloc_size_index = 0;
+            CHECK_NULL(create_allocator(size, 32768, configs, 2, 8, 8, 2));
             configs[1].m_alloc_size_index = 2;
             CHECK_NULL(create_allocator(size, 32768, configs, 2, 8, 8, 2));
             configs[1].m_alloc_size_index = 1;
@@ -271,6 +283,51 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_NULL(create_allocator(size, 32768, configs, 2, 8, 8, 2));
         }
 
+        UNITTEST_TEST(bin_configuration_redirects_to_same_or_larger_class)
+        {
+            alloc_config_t configs[9];
+            for (u32 i = 0; i < DARRAYSIZE(configs); ++i)
+                configs[i] = {(u8)i, 24, 14, 10};
+
+            configs[5].m_alloc_size_index = 6;
+            configs[6].m_region_size_shift = 25;
+            configs[6].m_chunk_size_shift = 15;
+            configs[6].m_item_cap_shift = 7;
+
+            configs[7].m_alloc_size_index = 8;
+            configs[8].m_region_size_shift = 26;
+            configs[8].m_chunk_size_shift = 16;
+            configs[8].m_item_cap_shift = 6;
+
+            allocator_t* a = create_allocator((u64)1 << 24, 32768, configs, DARRAYSIZE(configs), 8, 8, 4);
+            CHECK_TRUE(a != nullptr);
+            if (a == nullptr)
+                return;
+
+            const bin_config_t& bin20 = a->m_bin_config_array[5];
+            const bin_config_t& bin24 = a->m_bin_config_array[6];
+            const bin_config_t& bin28 = a->m_bin_config_array[7];
+            const bin_config_t& bin32 = a->m_bin_config_array[8];
+            CHECK_EQUAL(bin24.m_chunk_cfg_index, bin20.m_chunk_cfg_index);
+            CHECK_EQUAL(bin24.m_region_cfg_index, bin20.m_region_cfg_index);
+            CHECK_EQUAL((u8)15, a->m_chunk_config_array[bin20.m_chunk_cfg_index].m_chunk_size_shift);
+            CHECK_EQUAL((u8)7, a->m_chunk_config_array[bin20.m_chunk_cfg_index].m_item_cap_shift);
+            CHECK_EQUAL((u8)25, a->m_region_config_array[bin20.m_region_cfg_index].m_region_size_shift);
+            CHECK_EQUAL((u8)15, a->m_region_config_array[bin20.m_region_cfg_index].m_chunk_size_shift);
+            CHECK_EQUAL((u32)24, a->m_bin_config_array[5].m_item_size);
+            CHECK_EQUAL((u32)128, a->m_bin_config_array[5].m_item_capacity);
+
+            CHECK_EQUAL(bin32.m_chunk_cfg_index, bin28.m_chunk_cfg_index);
+            CHECK_EQUAL(bin32.m_region_cfg_index, bin28.m_region_cfg_index);
+            CHECK_EQUAL((u8)16, a->m_chunk_config_array[bin28.m_chunk_cfg_index].m_chunk_size_shift);
+            CHECK_EQUAL((u8)6, a->m_chunk_config_array[bin28.m_chunk_cfg_index].m_item_cap_shift);
+            CHECK_EQUAL((u8)26, a->m_region_config_array[bin28.m_region_cfg_index].m_region_size_shift);
+            CHECK_EQUAL((u8)16, a->m_region_config_array[bin28.m_region_cfg_index].m_chunk_size_shift);
+            CHECK_EQUAL((u32)32, a->m_bin_config_array[7].m_item_size);
+            CHECK_EQUAL((u32)64, a->m_bin_config_array[7].m_item_capacity);
+            CHECK_TRUE(shutdown(a));
+        }
+
         UNITTEST_TEST(rejects_item_sizes_larger_than_configured_slots)
         {
             alloc_config_t configs[46];
@@ -284,8 +341,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_TRUE(a != nullptr);
                 if (a != nullptr)
                 {
-                    CHECK_EQUAL((u32)1 << 14, a->m_item_info_per_alloc_index[boundary_index].m_item_size);
-                    CHECK_EQUAL((u32)1, a->m_item_info_per_alloc_index[boundary_index].m_item_capacity);
+                    CHECK_EQUAL((u32)1 << 14, a->m_bin_config_array[boundary_index].m_item_size);
+                    CHECK_EQUAL((u32)1, a->m_bin_config_array[boundary_index].m_item_capacity);
                     CHECK_TRUE(shutdown(a));
                 }
 
@@ -295,12 +352,33 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_TRUE(a != nullptr);
                 if (a != nullptr)
                 {
-                    CHECK_EQUAL((u32)((1 << 14) + (1 << 14) / D), a->m_item_info_per_alloc_index[boundary_index + 1].m_item_size);
-                    CHECK_EQUAL((u32)1, a->m_item_info_per_alloc_index[boundary_index + 1].m_item_capacity);
+                    CHECK_EQUAL((u32)((1 << 14) + (1 << 14) / D), a->m_bin_config_array[boundary_index + 1].m_item_size);
+                    CHECK_EQUAL((u32)1, a->m_bin_config_array[boundary_index + 1].m_item_capacity);
                     CHECK_TRUE(shutdown(a));
                 }
                 configs[boundary_index + 1].m_chunk_size_shift = 14;
             }
+        }
+
+        UNITTEST_TEST(bin_capacity_supports_maximum_bitmap_size)
+        {
+            const alloc_config_t config[] = {{0, 24, 15, 12}};
+            allocator_t* a = create_allocator((u64)1 << 24, 32768, config, 1, 8, 8, 2);
+            CHECK_TRUE(a != nullptr);
+            if (a == nullptr)
+                return;
+
+            CHECK_EQUAL((u16)4096, a->m_bin_config_array[0].m_item_capacity);
+            region_t* region = s_create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
+            CHECK_TRUE(region != nullptr);
+            if (region != nullptr)
+            {
+                chunk_t* chunk = s_create_chunk(a, region, 0);
+                CHECK_TRUE(chunk != nullptr);
+                if (chunk != nullptr)
+                    CHECK_EQUAL((u16)4096, chunk->m_item_capacity);
+            }
+            CHECK_TRUE(shutdown(a));
         }
 
         UNITTEST_TEST(size_classes_and_caller_owned_input)
@@ -324,8 +402,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_TRUE(s_get_bin_config_for_size(a, ((u32)1 << 31) - 1) == &a->m_bin_config_array[count - 1]);
                 CHECK_TRUE(s_get_bin_config_for_size(a, (u32)1 << 31) == &a->m_bin_config_array[count - 1]);
                 CHECK_TRUE(s_get_bin_config_for_size(a, ((u32)1 << 31) + 1) == nullptr);
-                CHECK_EQUAL((u32)1 << 31, a->m_item_info_per_alloc_index[count - 1].m_item_size);
-                CHECK_EQUAL((u32)1, a->m_item_info_per_alloc_index[count - 1].m_item_capacity);
+                CHECK_EQUAL((u32)1 << 31, a->m_bin_config_array[count - 1].m_item_size);
+                CHECK_EQUAL((u32)1, a->m_bin_config_array[count - 1].m_item_capacity);
                 CHECK_TRUE(s_get_bin_config_for_size(a, 0xffffffffu) == nullptr);
                 CHECK_TRUE(s_get_bin_config_for_size(a, 0) == nullptr);
                 configs[0].m_item_cap_shift = 7;
@@ -362,7 +440,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     const u32 exponent = 3 + i / D;
                     const u64 base = (u64)1 << exponent;
                     const u64 boundary = base + (base / D) * (i % D);
-                    CHECK_EQUAL((u32)((boundary + 7) & ~(u64)7), a->m_item_info_per_alloc_index[i].m_item_size);
+                    CHECK_EQUAL((u32)((boundary + 7) & ~(u64)7), a->m_bin_config_array[i].m_item_size);
                     for (s32 delta = -8; delta <= 8; ++delta)
                     {
                         const u64 candidate = boundary + delta;
@@ -384,7 +462,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 return;
 
             const u64   page_size      = v_alloc_get_page_size();
-            const u64   initial_commit = (sizeof(allocator_t) + 2048 + 32 * 32 + page_size - 1) & ~(page_size - 1);
+            const u64   config_arrays  = 256 * (sizeof(chunk_config_t) + sizeof(region_config_t) + sizeof(bin_config_t));
+            const u64   initial_commit = (sizeof(allocator_t) + config_arrays + 32 * 32 + page_size - 1) & ~(page_size - 1);
             const u64   lookup_count   = initial_commit / sizeof(u32) + 1;
             allocator_t* a = initialize_test(lookup_count << 24, 32768);
             CHECK_TRUE(a != nullptr);
@@ -412,7 +491,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (a == nullptr)
                 return;
             const u64 page_size = v_alloc_get_page_size();
-            const u64 scratch_end = sizeof(allocator_t) + 2048 + 32 * 32;
+            const u64 config_arrays = 256 * (sizeof(chunk_config_t) + sizeof(region_config_t) + sizeof(bin_config_t));
+            const u64 scratch_end = sizeof(allocator_t) + config_arrays + 32 * 32;
             const u64 lookup_end = (u64)((byte*)(a->m_o_region_lookup_array + 1) - a->m_config_memory_base);
             const u64 committed = ((scratch_end > lookup_end ? scratch_end : lookup_end) + page_size - 1) & ~(page_size - 1);
             CHECK_TRUE(committed < a->m_config_memory_size);
@@ -504,7 +584,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_EQUAL(first_offset, last->m_o_next);
                 CHECK_EQUAL(large_offset, a->m_active_o_region_per_region_index[large_config]);
                 CHECK_EQUAL((u32)0xffffffff, large->m_o_next);
-                CHECK_EQUAL((u8)2, first->m_type);
+                CHECK_TRUE((byte*)first == a->m_arenas[cRegionArenaIndex].m_memory_base);
                 CHECK_EQUAL(small_config, first->m_region_cfg_index);
                 CHECK_EQUAL((u16)1024, first->m_capacity);
                 CHECK_EQUAL((u16)32, large->m_capacity);
@@ -601,7 +681,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_TRUE(s_create_block(a, region, 0) == nullptr);
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)2, region->m_free_slot_index);
-                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_alloc_index[0]);
+                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
             }
             CHECK_TRUE(shutdown(a));
         }
@@ -613,7 +693,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (a == nullptr)
                 return;
 
-            arena_pool_t* pool = &a->m_arenas[10];
+            arena_pool_t* pool = &a->m_arenas[12];
             u32* slots = (u32*)s_allocate(pool);
             CHECK_TRUE(slots != nullptr);
             if (slots != nullptr)
@@ -644,7 +724,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (a == nullptr)
                 return;
             const u8 config = a->m_bin_config_array[0].m_region_cfg_index;
-            arena_pool_t& array_pool = a->m_arenas[10];
+            arena_pool_t& array_pool = a->m_arenas[12];
             const u32 reserved_pages = array_pool.m_reserved_pages;
             array_pool.m_reserved_pages = 0;
             CHECK_TRUE(s_create_region(a, config) == nullptr);
@@ -655,7 +735,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             region_t* region = s_create_region(a, config);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
-                CHECK_TRUE((byte*)region == a->m_arenas[0].m_memory_base);
+                CHECK_TRUE((byte*)region == a->m_arenas[1].m_memory_base);
             CHECK_TRUE(shutdown(a));
         }
 
@@ -673,7 +753,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(older != nullptr && region != nullptr);
             if (older != nullptr && region != nullptr)
             {
-                arena_pool_t* bin_pool = &a->m_arenas[2];
+                arena_pool_t* bin_pool = &a->m_arenas[4];
                 u64* recycled = (u64*)s_allocate(bin_pool);
                 CHECK_TRUE(recycled != nullptr);
                 if (recycled != nullptr)
@@ -687,8 +767,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                         const u32 chunk_offset = (u32)((byte*)chunk - a->m_arena_memory_base);
                         const u32 region_offset = (u32)((byte*)region - a->m_arena_memory_base);
                         u32* slots = (u32*)(a->m_arena_memory_base + region->m_o_array);
-                        CHECK_EQUAL((u8)0, chunk->m_type);
-                        chunk2_t* info = chunk_info(a, chunk);
+                        CHECK_TRUE((byte*)chunk == a->m_arenas[cChunkArenaIndex].m_memory_base);
+                        chunk_t* info = chunk;
                         CHECK_EQUAL((u8)0, chunk->m_bin_index);
                         CHECK_EQUAL((u16)0, chunk->m_index);
                         CHECK_EQUAL((u16)0, info->m_item_count);
@@ -702,7 +782,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                         CHECK_EQUAL(region_offset, chunk->m_o_region);
                         CHECK_EQUAL((u32)0xffffffff, chunk->m_o_next);
                         CHECK_EQUAL(chunk_offset, slots[0]);
-                        CHECK_EQUAL(chunk_offset, a->m_not_full_o_chunks_per_alloc_index[0]);
+                        CHECK_EQUAL((u32)cChunkArenaIndex, slots[0] >> a->m_arena_size_sizeshift);
+                        CHECK_EQUAL(chunk_offset, a->m_not_full_o_chunks_per_bin_index[0]);
                         CHECK_EQUAL((u16)1, region->m_count);
                         CHECK_EQUAL((u16)1, region->m_free_slot_index);
 
@@ -710,12 +791,14 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                         CHECK_TRUE(block != nullptr);
                         if (block != nullptr)
                         {
-                            CHECK_EQUAL((u8)1, block->m_type);
+                            CHECK_TRUE((byte*)block == a->m_arenas[cBlockArenaIndex].m_memory_base);
                             CHECK_EQUAL((u8)1, block->m_bin_index);
                             CHECK_EQUAL((u16)1, block->m_index);
                             CHECK_EQUAL((u32)0, block->m_pages);
                             CHECK_EQUAL(region_offset, block->m_o_region);
                             CHECK_EQUAL((u32)((byte*)block - a->m_arena_memory_base), slots[1]);
+                            CHECK_EQUAL((u32)cBlockArenaIndex, slots[1] >> a->m_arena_size_sizeshift);
+                            CHECK_EQUAL((u32)cRegionArenaIndex, region_offset >> a->m_arena_size_sizeshift);
                             CHECK_EQUAL((u16)2, region->m_count);
                             CHECK_EQUAL((u32)((byte*)older - a->m_arena_memory_base), a->m_active_o_region_per_region_index[config]);
                             CHECK_TRUE(s_create_block(a, region, 1) == nullptr);
@@ -726,7 +809,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 chunk_t* small = s_create_chunk(a, older, 1);
                 CHECK_TRUE(small != nullptr);
                 if (small != nullptr)
-                    CHECK_EQUAL((u32)0xffffffff, chunk_info(a, small)->m_o_bin1);
+                    CHECK_EQUAL((u32)0xffffffff, small->m_o_bin1);
             }
             CHECK_TRUE(shutdown(a));
         }
@@ -742,28 +825,27 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
-                arena_pool_t& pool = a->m_arenas[2];
+                arena_pool_t& pool = a->m_arenas[4];
                 const u32 reserved = pool.m_reserved_pages;
                 pool.m_reserved_pages = 0;
                 CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
-                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_alloc_index[0]);
+                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 byte* cursor = a->m_arenas[0].m_memory_cursor;
                 pool.m_reserved_pages = reserved;
                 chunk_t* chunk = s_create_chunk(a, region, 0);
                 CHECK_TRUE(chunk != nullptr);
                 if (chunk != nullptr)
                 {
-                    CHECK_TRUE((byte*)chunk == a->m_arenas[0].m_memory_base + a->m_arenas[0].m_allocation_size);
-                    CHECK_TRUE((byte*)chunk_info(a, chunk) == (byte*)chunk + a->m_arenas[0].m_allocation_size);
+                    CHECK_TRUE((byte*)chunk == a->m_arenas[0].m_memory_base);
                     CHECK_TRUE(a->m_arenas[0].m_memory_cursor == cursor);
                 }
             }
             CHECK_TRUE(shutdown(a));
         }
 
-        UNITTEST_TEST(chunk_creation_rolls_back_when_second_metadata_slot_is_unavailable)
+        UNITTEST_TEST(chunk_creation_fails_when_chunk_pool_is_full)
         {
             const alloc_config_t config[] = {{0, 24, 23, 6}};
             allocator_t* a = create_allocator((u64)1 << 24, 32768, config, 1, 8, 8, 2);
@@ -775,24 +857,23 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (region != nullptr)
             {
                 arena_pool_t& pool = a->m_arenas[0];
-                void* slot = s_allocate(&pool);
-                CHECK_TRUE(slot != nullptr);
-                if (slot != nullptr)
+                const u32 reserved = pool.m_reserved_pages;
+                pool.m_reserved_pages = 0;
+                CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
+                CHECK_EQUAL((u16)0, region->m_count);
+                CHECK_EQUAL((u16)0, region->m_free_slot_index);
+                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
+                CHECK_TRUE(pool.m_memory_cursor == pool.m_memory_base);
+                block_t* block = s_create_block(a, region, 0);
+                CHECK_TRUE(block != nullptr);
+                if (block != nullptr)
                 {
-                    s_free(&pool, slot);
-                    const u32 reserved = pool.m_reserved_pages;
-                    pool.m_reserved_pages = 0;
-                    CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
-                    CHECK_EQUAL((u16)0, region->m_count);
-                    CHECK_EQUAL((u16)0, region->m_free_slot_index);
-                    CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_alloc_index[0]);
-                    CHECK_EQUAL((u32)((byte*)slot - pool.m_memory_base), pool.m_free_list);
-                    pool.m_reserved_pages = reserved;
-                    chunk_t* chunk = s_create_chunk(a, region, 0);
-                    CHECK_TRUE((void*)chunk == slot);
-                    if (chunk != nullptr)
-                        CHECK_TRUE((byte*)chunk_info(a, chunk) == (byte*)slot + pool.m_allocation_size);
+                    CHECK_TRUE((byte*)block == a->m_arenas[cBlockArenaIndex].m_memory_base);
+                    CHECK_TRUE(s_free_block(a, block));
                 }
+                pool.m_reserved_pages = reserved;
+                chunk_t* chunk = s_create_chunk(a, region, 0);
+                CHECK_TRUE((byte*)chunk == pool.m_memory_base);
             }
             CHECK_TRUE(shutdown(a));
         }
@@ -843,6 +924,10 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_TRUE(first != nullptr && second != nullptr);
                 if (first != nullptr && second != nullptr)
                 {
+                    CHECK_EQUAL((u16)20, a->m_arenas[cBlockArenaIndex].m_allocation_size);
+                    CHECK_TRUE((byte*)first == a->m_arenas[cBlockArenaIndex].m_memory_base);
+                    CHECK_TRUE((byte*)second == (byte*)first + 20);
+                    CHECK_EQUAL((uint_t)4, (uint_t)second & 7);
                     u32* slots = (u32*)(a->m_arena_memory_base + region->m_o_array);
                     const u32 region_offset = (u32)((byte*)region - a->m_arena_memory_base);
                     const u32 older_offset = (u32)((byte*)older - a->m_arena_memory_base);
@@ -875,6 +960,37 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     }
                 }
             }
+            CHECK_TRUE(shutdown(a));
+        }
+
+        UNITTEST_TEST(region_and_block_pools_are_independent)
+        {
+            const alloc_config_t config[] = {{0, 24, 23, 6}};
+            allocator_t* a = create_allocator((u64)2 << 24, 32768, config, 1, 8, 8, 2);
+            CHECK_TRUE(a != nullptr);
+            if (a == nullptr)
+                return;
+
+            arena_pool_t& regions = a->m_arenas[cRegionArenaIndex];
+            arena_pool_t& blocks = a->m_arenas[cBlockArenaIndex];
+            const u32 region_pages = regions.m_reserved_pages;
+            const u32 block_pages = blocks.m_reserved_pages;
+            blocks.m_reserved_pages = 0;
+            region_t* region = s_create_region(a, 0);
+            CHECK_TRUE(region != nullptr);
+            if (region != nullptr)
+            {
+                CHECK_TRUE(s_create_block(a, region, 0) == nullptr);
+                blocks.m_reserved_pages = block_pages;
+                regions.m_reserved_pages = 0;
+                CHECK_TRUE(s_create_region(a, 0) == nullptr);
+                block_t* block = s_create_block(a, region, 0);
+                CHECK_TRUE(block != nullptr);
+                if (block != nullptr)
+                    CHECK_TRUE(s_free_block(a, block));
+            }
+            regions.m_reserved_pages = region_pages;
+            blocks.m_reserved_pages = block_pages;
             CHECK_TRUE(shutdown(a));
         }
 
@@ -987,7 +1103,11 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 const u32 reserved = metadata.m_reserved_pages;
                 metadata.m_reserved_pages = 0;
                 CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
+                arena_pool_t& structs = a->m_arenas[cBlockArenaIndex];
+                const u32 struct_reserved = structs.m_reserved_pages;
+                structs.m_reserved_pages = 0;
                 CHECK_TRUE(s_create_block(a, region, 0) == nullptr);
+                structs.m_reserved_pages = struct_reserved;
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
                 metadata.m_reserved_pages = reserved;
@@ -998,9 +1118,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 if (first != nullptr && second != nullptr)
                 {
                     CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), second->m_o_next);
-                    CHECK_EQUAL((u32)((byte*)second - a->m_arena_memory_base), a->m_not_full_o_chunks_per_alloc_index[0]);
-                    CHECK_TRUE(a->m_arena_memory_base + chunk_info(a, first)->m_o_bin1 == a->m_arenas[7].m_memory_base);
-                    CHECK_TRUE(a->m_arena_memory_base + chunk_info(a, second)->m_o_bin1 == a->m_arenas[7].m_memory_base + 512);
+                    CHECK_EQUAL((u32)((byte*)second - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[0]);
+                    CHECK_TRUE(a->m_arena_memory_base + first->m_o_bin1 == a->m_arenas[9].m_memory_base);
+                    CHECK_TRUE(a->m_arena_memory_base + second->m_o_bin1 == a->m_arenas[9].m_memory_base + 512);
                 }
             }
             CHECK_TRUE(shutdown(a));
@@ -1056,9 +1176,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_TRUE(first != nullptr && chunk != nullptr);
                 if (first != nullptr && chunk != nullptr)
                 {
-                    chunk2_t* info = chunk_info(a, chunk);
-                    CHECK_EQUAL((u32)24, a->m_item_info_per_alloc_index[3].m_item_size);
-                    CHECK_EQUAL((u32)682, a->m_item_info_per_alloc_index[3].m_item_capacity);
+                    chunk_t* info = chunk;
+                    CHECK_EQUAL((u32)24, a->m_bin_config_array[3].m_item_size);
+                    CHECK_EQUAL((u32)682, a->m_bin_config_array[3].m_item_capacity);
                     CHECK_EQUAL((u16)24, info->m_item_size);
                     CHECK_EQUAL((u16)682, info->m_item_capacity);
                     byte* expected = a->m_memory_base + ((u64)1 << 24) + ((u64)1 << 14);
@@ -1089,18 +1209,17 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     CHECK_EQUAL((u8)67, expected[66 * 24 + 23]);
                     CHECK_EQUAL((u8)(682 & 0xff), expected[681 * 24 + 23]);
                     CHECK_EQUAL((u16)682, info->m_item_count);
-                    CHECK_TRUE(s_allocate_chunk_item(a, chunk) == nullptr);
-                    CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), a->m_not_full_o_chunks_per_alloc_index[3]);
+                    CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[3]);
                     s_free_chunk_item(a, chunk, expected + 681 * 24);
                     s_free_chunk_item(a, chunk, expected + 64 * 24);
                     CHECK_EQUAL((u16)680, info->m_item_count);
                     CHECK_EQUAL((u16)682, info->m_item_free_index);
-                    CHECK_EQUAL((u32)((byte*)chunk - a->m_arena_memory_base), a->m_not_full_o_chunks_per_alloc_index[3]);
+                    CHECK_EQUAL((u32)((byte*)chunk - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[3]);
                     CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), chunk->m_o_next);
                     CHECK_TRUE(s_allocate_chunk_item(a, chunk) == expected + 64 * 24);
                     CHECK_TRUE(s_allocate_chunk_item(a, chunk) == expected + 681 * 24);
                     CHECK_EQUAL((u16)682, info->m_item_count);
-                    CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), a->m_not_full_o_chunks_per_alloc_index[3]);
+                    CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[3]);
                 }
             }
             CHECK_TRUE(shutdown(a));
@@ -1118,7 +1237,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(chunk != nullptr);
             if (chunk != nullptr)
             {
-                chunk2_t* info = chunk_info(a, chunk);
+                chunk_t* info = chunk;
                 byte* first = (byte*)s_allocate_chunk_item(a, chunk);
                 CHECK_TRUE(first == a->m_memory_base);
                 byte* second = (byte*)s_allocate_chunk_item(a, chunk);
@@ -1129,21 +1248,20 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     second[7] = 43;
                 }
                 CHECK_EQUAL((u16)2, info->m_item_count);
-                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_alloc_index[0]);
-                CHECK_TRUE(s_allocate_chunk_item(a, chunk) == nullptr);
+                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 if (first != nullptr && second != nullptr)
                 {
                     s_free_chunk_item(a, chunk, first);
                     s_free_chunk_item(a, chunk, second);
                     CHECK_EQUAL((u16)0, info->m_item_count);
                     CHECK_EQUAL((u16)2, info->m_item_free_index);
-                    CHECK_EQUAL((u32)((byte*)chunk - a->m_arena_memory_base), a->m_not_full_o_chunks_per_alloc_index[0]);
+                    CHECK_EQUAL((u32)((byte*)chunk - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[0]);
                     CHECK_EQUAL((u32)0xffffffff, chunk->m_o_next);
                     CHECK_EQUAL((u8)42, first[0]);
                     CHECK_EQUAL((u8)43, second[7]);
                     CHECK_TRUE(s_allocate_chunk_item(a, chunk) == first);
                     CHECK_TRUE(s_allocate_chunk_item(a, chunk) == second);
-                    CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_alloc_index[0]);
+                    CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 }
             }
             CHECK_TRUE(shutdown(a));
@@ -1164,8 +1282,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (second != nullptr)
             {
                 s_free_chunk_item(a, first, item);
-                CHECK_EQUAL((u16)0, chunk_info(a, first)->m_item_count);
-                CHECK_EQUAL((u32)((byte*)second - a->m_arena_memory_base), a->m_not_full_o_chunks_per_alloc_index[0]);
+                CHECK_EQUAL((u16)0, first->m_item_count);
+                CHECK_EQUAL((u32)((byte*)second - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[0]);
                 CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), second->m_o_next);
                 CHECK_EQUAL((u32)0xffffffff, first->m_o_next);
             }
@@ -1231,17 +1349,16 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
                 CHECK_EQUAL((u16)0xffff, region->m_free_list);
                 CHECK_EQUAL((u32)0x12345678, slots[0]);
-                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_alloc_index[0]);
+                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 CHECK_EQUAL((u32)((byte*)region - a->m_arena_memory_base), a->m_active_o_region_per_region_index[region->m_region_cfg_index]);
                 byte* cursor = a->m_arenas[0].m_memory_cursor;
                 chunk_t* chunk = s_create_chunk(a, region, 0);
                 CHECK_TRUE(chunk != nullptr);
                 if (chunk != nullptr)
                 {
-                    CHECK_TRUE((byte*)chunk == a->m_arenas[0].m_memory_base + a->m_arenas[0].m_allocation_size);
-                    CHECK_TRUE((byte*)chunk_info(a, chunk) == (byte*)chunk + a->m_arenas[0].m_allocation_size);
+                    CHECK_TRUE((byte*)chunk == a->m_arenas[0].m_memory_base);
                     CHECK_TRUE(a->m_arenas[0].m_memory_cursor == cursor);
-                    CHECK_TRUE(a->m_arena_memory_base + chunk_info(a, chunk)->m_o_bin1 == a->m_arenas[6].m_memory_base);
+                    CHECK_TRUE(a->m_arena_memory_base + chunk->m_o_bin1 == a->m_arenas[8].m_memory_base);
                     CHECK_TRUE(s_allocate_chunk_item(a, chunk) == managed_base);
                     block_t* block = s_create_block(a, region, 0);
                     CHECK_TRUE(block != nullptr);
@@ -1279,8 +1396,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(chunk != nullptr);
             if (chunk != nullptr)
             {
-                CHECK_EQUAL((u32)16, a->m_item_info_per_alloc_index[1].m_item_size);
-                CHECK_EQUAL((u32)1024, a->m_item_info_per_alloc_index[1].m_item_capacity);
+                CHECK_EQUAL((u32)16, a->m_bin_config_array[1].m_item_size);
+                CHECK_EQUAL((u32)1024, a->m_bin_config_array[1].m_item_capacity);
                 CHECK_TRUE(s_allocate_chunk_item(a, chunk) == a->m_memory_base);
                 CHECK_TRUE(s_allocate_chunk_item(a, chunk) == a->m_memory_base + 16);
             }
@@ -1328,7 +1445,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_TRUE(s_allocate(pool) == first);
                 CHECK_TRUE(s_allocate(pool) == nullptr);
             }
-            arena_pool_t* large_pool = &a->m_arenas[11];
+            arena_pool_t* large_pool = &a->m_arenas[13];
             byte* large = (byte*)s_allocate(large_pool);
             CHECK_TRUE(large != nullptr);
             if (large != nullptr)

@@ -21,7 +21,7 @@ namespace ncore
 
         struct alloc_config_t
         {
-            u8 m_alloc_size_index;   // Zero-based allocation size class
+            u8 m_alloc_size_index;   // Same-or-larger class supplying chunk/region settings
             u8 m_region_size_shift;  // Shift for the region size
             u8 m_chunk_size_shift;   // Shift for the chunk size
             u8 m_item_cap_shift;     // Shift for the item capacity
@@ -29,16 +29,10 @@ namespace ncore
 
         struct bin_config_t
         {
-            u8 m_alloc_size_index;  // Zero-based allocation size class
-            u8 m_chunk_cfg_index;   // Index into the chunk configuration array
-            u8 m_region_cfg_index;  // Index into the region configuration array
-            u8 m_reserved;          // Reserved for future use
-        };
-
-        struct item_info_t
-        {
-            u32 m_item_size;
-            u32 m_item_capacity;
+            u8  m_chunk_cfg_index;   // Index into the chunk configuration array
+            u8  m_region_cfg_index;  // Index into the region configuration array
+            u16 m_item_capacity;     // Maximum number of items in the region -> chunk or block
+            u32 m_item_size;         // Size of each item
         };
 
         struct arena_pool_t
@@ -53,44 +47,36 @@ namespace ncore
             byte* m_memory_cursor;
         };
 
-        struct region_t
+        struct region_t // 24 bytes
         {
-            u8  m_type;  // 2, region
-            u8  m_region_cfg_index;
-            u16 m_reserved0;
-            u16 m_count;
-            u16 m_capacity;
-            u16 m_free_slot_index;  // index of the first never-used slot
-            u16 m_free_list;        // 0xffff when empty
-            u32 m_index;            // index in the 16 MiB region lookup table
-            u32 m_o_array;          // arena offset of the slot array
-            u32 m_o_next;           // arena offset of the next active region
+            u8  m_region_cfg_index;  //
+            u16 m_reserved0;         //
+            u16 m_count;             //
+            u16 m_capacity;          //
+            u16 m_free_slot_index;   // index of the first never-used slot
+            u16 m_free_list;         // 0xffff when empty
+            u32 m_index;             // index in the 16 MiB region lookup table
+            u32 m_o_array;           // arena offset of the slot array
+            u32 m_o_next;            // arena offset of the next active region
         };
 
         struct chunk_t
         {
-            u8  m_type;
             u8  m_bin_index;
             u16 m_index;
-            u32 m_o_chunk2;
+            u32 m_o_bin1;
+            u64 m_bin0;
+            u16 m_item_free_index;
+            u16 m_item_capacity;
+            u16 m_item_count;
+            u16 m_item_size;
             u32 m_o_tags;
             u32 m_o_region;
             u32 m_o_next;
         };
 
-        struct chunk2_t
+        struct block_t // 20 bytes
         {
-            u64 m_bin0;
-            u32 m_o_bin1;
-            u16 m_item_free_index;
-            u16 m_item_capacity;
-            u16 m_item_count;
-            u16 m_item_size;
-        };
-
-        struct block_t
-        {
-            u8  m_type;
             u8  m_bin_index;
             u16 m_index;
             u32 m_pages;
@@ -99,13 +85,21 @@ namespace ncore
             u32 m_o_next;
         };
 
+        enum
+        {
+            cChunkArenaIndex  = 0,
+            cRegionArenaIndex = 1,
+            cBlockArenaIndex  = 2,
+            cArrayArenaIndex  = 3,
+            cArenaPoolCount   = cArrayArenaIndex + 11
+        };
+
         struct allocator_t
         {
-            u32*         m_not_full_o_chunks_per_alloc_index;  // Indexed by zero-based allocation size class.
-            u32*         m_cached_empty_o_chunks_per_chunk_index;
-            u32*         m_active_o_region_per_region_index;
-            u32*         m_unused_o_region_per_region_index;
-            item_info_t* m_item_info_per_alloc_index;
+            u32* m_not_full_o_chunks_per_bin_index;        // Active chunks, indexed by zero-based allocation size class.
+            u32* m_cached_empty_o_chunks_per_chunk_index;  // Empty/Cached chunks, indexed by zero-based chunk configuration index.
+            u32* m_active_o_region_per_region_index;       // Active regions, indexed by zero-based region configuration index.
+            u32* m_unused_o_region_per_region_index;       // Unused regions, indexed by zero-based region configuration index.
 
             u16              m_num_bin_configs;
             u16              m_num_chunk_configs;
@@ -125,25 +119,33 @@ namespace ncore
 
             byte*        m_arena_memory_base;
             u64          m_arena_memory_size;
-            arena_pool_t m_arenas[12];
+            arena_pool_t m_arenas[cArenaPoolCount];
 
             byte* m_config_memory_base;
             u64   m_config_memory_size;
         };
 
-        // managed_size is a nonzero multiple of 16 MiB; pool_size is a power of two,
-        // at least 8192 and one system page.
-        // configs are used only during initialization and must contain consecutive
-        // indices starting at zero. D must be 2 or 4; minimum_size and alignment
-        // must both be 8. The largest configured class must not exceed 2 GiB.
-        // Each region is at least 16 MiB, with page-sized or larger slots and
-        // at most 2048 slots. Its size and slot shifts must be below 32;
-        // chunk item capacity shifts must be at most 12, and each aligned item size
-        // must fit in its configured chunk/block size.
+        // Validates configs against D and the current system page size. Configs must
+        // contain consecutive indices starting at zero. Each m_alloc_size_index must
+        // select the same or a larger class; its chunk and region settings are used
+        // for that bin. The largest configured class must not exceed 2 GiB.
+        // Each region must be at least 16 MiB, with page-sized or larger slots and
+        // at most 2048 slots. Its size and slot shifts must be below 32; chunk item
+        // capacity shifts must be at most 12, and each aligned item size must fit in
+        // its selected chunk.
+        bool validate_alloc_configs(const alloc_config_t* configs, u32 count, u32 D);
+
+        // managed_size must be a nonzero multiple of 16 MiB; pool_size must be a
+        // power of two, at least 8192 and one system page. D must be 2 or 4;
+        // minimum_size and alignment must both be 8.
+        // Configs can be checked separately with validate_alloc_configs.
+        // Creation can still fail for invalid size/pool arguments or memory
+        // reservation/commit failures.
+        allocator_t* create_allocator(u64 managed_size, u32 pool_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
+
         // A successful shutdown invalidates the allocator pointer. If shutdown fails,
         // the allocator remains valid only for retrying shutdown.
-        allocator_t* create_allocator(u64 managed_size, u32 pool_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
-        bool         shutdown(allocator_t* allocator);
+        bool shutdown(allocator_t* allocator);
 
         bool                s_build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count);
         bool                s_build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count);
