@@ -147,36 +147,39 @@ namespace ncore
         // the allocator remains valid only for retrying shutdown.
         bool shutdown(allocator_t* allocator);
 
-        bool                s_build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count);
-        bool                s_build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count);
-        const bin_config_t* s_get_bin_config_for_size(const allocator_t* allocator, u32 alloc_size);
-        // allocator and region_config_index must identify a valid configuration.
-        region_t* s_create_region(allocator_t* allocator, u8 region_config_index);
-        // Push requires a region with capacity not already on a list; pop returns nullptr if empty.
-        void      s_push_active_region(allocator_t* allocator, region_t* region);
-        region_t* s_pop_active_region(allocator_t* allocator, u8 region_config_index);
-        // Slot helpers do not change the region's count or active-list membership.
-        // Pop returns -1 when no virgin or recycled slot remains.
-        s32  s_pop_region_slot(allocator_t* allocator, region_t* region);
-        void s_push_region_slot(allocator_t* allocator, region_t* region, u16 index);
-        // Push requires a not-full chunk not already on a list; pop returns nullptr if empty.
-        void     s_push_not_full_chunk(allocator_t* allocator, chunk_t* chunk);
-        chunk_t* s_pop_not_full_chunk(allocator_t* allocator, u8 bin_index);
-        // region must be the active-list head for the bin's region configuration
-        // and have an available slot. Chunk item size must not exceed 65535;
-        // larger items must use blocks.
-        // Chunk creation commits the whole chunk before publishing it.
-        chunk_t* s_create_chunk(allocator_t* allocator, region_t* region, u8 bin_index);
-        block_t* s_create_block(allocator_t* allocator, region_t* region, u8 bin_index);
-        // block must be live. On decommit failure, its metadata remains allocated.
-        bool s_free_block(allocator_t* allocator, block_t* block);
-        // chunk must be the not-full-list head for its allocation bin.
-        void* s_allocate_chunk_item(allocator_t* allocator, chunk_t* chunk);
-        // item must be a live allocation belonging to chunk.
-        void s_free_chunk_item(allocator_t* allocator, chunk_t* chunk, void* item);
+        namespace ntest
+        {
+            bool                build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count);
+            bool                build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count);
+            const bin_config_t* get_bin_config_for_size(const allocator_t* allocator, u32 alloc_size);
+            // allocator and region_config_index must identify a valid configuration.
+            region_t* create_region(allocator_t* allocator, u8 region_config_index);
+            // Push requires a region with capacity not already on a list; pop returns nullptr if empty.
+            void      push_active_region(allocator_t* allocator, region_t* region);
+            region_t* pop_active_region(allocator_t* allocator, u8 region_config_index);
+            // Slot helpers do not change the region's count or active-list membership.
+            // Pop returns -1 when no virgin or recycled slot remains.
+            s32  pop_region_slot(allocator_t* allocator, region_t* region);
+            void push_region_slot(allocator_t* allocator, region_t* region, u16 index);
+            // Push requires a not-full chunk not already on a list; pop returns nullptr if empty.
+            void     push_not_full_chunk(allocator_t* allocator, chunk_t* chunk);
+            chunk_t* pop_not_full_chunk(allocator_t* allocator, u8 bin_index);
+            // region must be the active-list head for the bin's region configuration
+            // and have an available slot. Chunk item size must not exceed 65535;
+            // larger items must use blocks.
+            // Chunk creation commits the whole chunk before publishing it.
+            chunk_t* create_chunk(allocator_t* allocator, region_t* region, u8 bin_index);
+            block_t* create_block(allocator_t* allocator, region_t* region, u8 bin_index);
+            // block must be live. On decommit failure, its metadata remains allocated.
+            bool free_block(allocator_t* allocator, block_t* block);
+            // chunk must be the not-full-list head for its allocation bin.
+            void* allocate_chunk_item(allocator_t* allocator, chunk_t* chunk);
+            // item must be a live allocation belonging to chunk.
+            void free_chunk_item(allocator_t* allocator, chunk_t* chunk, void* item);
 
-        void* s_allocate(arena_pool_t* arena);
-        void  s_free(arena_pool_t* arena, void* ptr);
+            void* pool_allocate(arena_pool_t* arena);
+            void  pool_free(arena_pool_t* arena, void* ptr);
+        }  // namespace ntest
     }  // namespace nsuperallocv3
 }  // namespace ncore
 

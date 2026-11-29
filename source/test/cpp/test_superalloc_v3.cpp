@@ -194,17 +194,17 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             configs[0].m_chunk_size_shift  = 31;
             configs[0].m_item_cap_shift    = 31;
             configs[0].m_region_size_shift = 31;
-            CHECK_TRUE(s_build_chunk_configs(configs, 1, chunks, presence, chunk_count));
-            CHECK_TRUE(s_build_region_configs(configs, 1, regions, presence, region_count));
+            CHECK_TRUE(ntest::build_chunk_configs(configs, 1, chunks, presence, chunk_count));
+            CHECK_TRUE(ntest::build_region_configs(configs, 1, regions, presence, region_count));
             configs[0].m_chunk_size_shift = 32;
-            CHECK_FALSE(s_build_chunk_configs(configs, 1, chunks, presence, chunk_count));
-            CHECK_FALSE(s_build_region_configs(configs, 1, regions, presence, region_count));
+            CHECK_FALSE(ntest::build_chunk_configs(configs, 1, chunks, presence, chunk_count));
+            CHECK_FALSE(ntest::build_region_configs(configs, 1, regions, presence, region_count));
             configs[0].m_chunk_size_shift = 0;
             configs[0].m_item_cap_shift   = 32;
-            CHECK_FALSE(s_build_chunk_configs(configs, 1, chunks, presence, chunk_count));
+            CHECK_FALSE(ntest::build_chunk_configs(configs, 1, chunks, presence, chunk_count));
             configs[0].m_item_cap_shift    = 0;
             configs[0].m_region_size_shift = 32;
-            CHECK_FALSE(s_build_region_configs(configs, 1, regions, presence, region_count));
+            CHECK_FALSE(ntest::build_region_configs(configs, 1, regions, presence, region_count));
 
             for (u32 i = 0; i < 256; ++i)
             {
@@ -212,9 +212,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 configs[i].m_chunk_size_shift  = (u8)(i / 32);
                 configs[i].m_item_cap_shift    = (u8)(i % 32);
             }
-            CHECK_TRUE(s_build_chunk_configs(configs, 255, chunks, presence, chunk_count));
+            CHECK_TRUE(ntest::build_chunk_configs(configs, 255, chunks, presence, chunk_count));
             CHECK_EQUAL((u8)255, chunk_count);
-            CHECK_FALSE(s_build_chunk_configs(configs, 256, chunks, presence, chunk_count));
+            CHECK_FALSE(ntest::build_chunk_configs(configs, 256, chunks, presence, chunk_count));
 
             for (u32 i = 0; i < 256; ++i)
             {
@@ -222,9 +222,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 configs[i].m_chunk_size_shift  = (u8)(i % 32);
                 configs[i].m_item_cap_shift    = 0;
             }
-            CHECK_TRUE(s_build_region_configs(configs, 255, regions, presence, region_count));
+            CHECK_TRUE(ntest::build_region_configs(configs, 255, regions, presence, region_count));
             CHECK_EQUAL((u8)255, region_count);
-            CHECK_FALSE(s_build_region_configs(configs, 256, regions, presence, region_count));
+            CHECK_FALSE(ntest::build_region_configs(configs, 256, regions, presence, region_count));
         }
 
         UNITTEST_TEST(validates_user_allocation_configs)
@@ -369,11 +369,11 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 return;
 
             CHECK_EQUAL((u16)4096, a->m_bin_config_array[0].m_item_capacity);
-            region_t* region = s_create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
+            region_t* region = ntest::create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
-                chunk_t* chunk = s_create_chunk(a, region, 0);
+                chunk_t* chunk = ntest::create_chunk(a, region, 0);
                 CHECK_TRUE(chunk != nullptr);
                 if (chunk != nullptr)
                     CHECK_EQUAL((u16)4096, chunk->m_item_capacity);
@@ -395,17 +395,17 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 if (a == nullptr)
                     continue;
 
-                CHECK_TRUE(s_get_bin_config_for_size(a, 1) == &a->m_bin_config_array[0]);
-                CHECK_TRUE(s_get_bin_config_for_size(a, 8) == &a->m_bin_config_array[0]);
-                CHECK_TRUE(s_get_bin_config_for_size(a, 9) == &a->m_bin_config_array[D]);
-                CHECK_TRUE(s_get_bin_config_for_size(a, 17) == &a->m_bin_config_array[D + D / 2]);
-                CHECK_TRUE(s_get_bin_config_for_size(a, ((u32)1 << 31) - 1) == &a->m_bin_config_array[count - 1]);
-                CHECK_TRUE(s_get_bin_config_for_size(a, (u32)1 << 31) == &a->m_bin_config_array[count - 1]);
-                CHECK_TRUE(s_get_bin_config_for_size(a, ((u32)1 << 31) + 1) == nullptr);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 1) == &a->m_bin_config_array[0]);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 8) == &a->m_bin_config_array[0]);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 9) == &a->m_bin_config_array[D]);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 17) == &a->m_bin_config_array[D + D / 2]);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, ((u32)1 << 31) - 1) == &a->m_bin_config_array[count - 1]);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, (u32)1 << 31) == &a->m_bin_config_array[count - 1]);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, ((u32)1 << 31) + 1) == nullptr);
                 CHECK_EQUAL((u32)1 << 31, a->m_bin_config_array[count - 1].m_item_size);
                 CHECK_EQUAL((u32)1, a->m_bin_config_array[count - 1].m_item_capacity);
-                CHECK_TRUE(s_get_bin_config_for_size(a, 0xffffffffu) == nullptr);
-                CHECK_TRUE(s_get_bin_config_for_size(a, 0) == nullptr);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 0xffffffffu) == nullptr);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 0) == nullptr);
                 configs[0].m_item_cap_shift = 7;
                 CHECK_EQUAL((u8)11, a->m_chunk_config_array[a->m_bin_config_array[0].m_chunk_cfg_index].m_item_cap_shift);
                 configs[0].m_item_cap_shift = 11;
@@ -416,8 +416,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a != nullptr)
             {
-                CHECK_TRUE(s_get_bin_config_for_size(a, 8) == &a->m_bin_config_array[0]);
-                CHECK_TRUE(s_get_bin_config_for_size(a, 9) == nullptr);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 8) == &a->m_bin_config_array[0]);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 9) == nullptr);
                 CHECK_TRUE(shutdown(a));
             }
         }
@@ -447,11 +447,11 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                         if (candidate == 0 || candidate > 0xffffffffu)
                             continue;
                         const u32 request = (u32)candidate;
-                        CHECK_TRUE(s_get_bin_config_for_size(a, request) == reference_bin(a, request));
+                        CHECK_TRUE(ntest::get_bin_config_for_size(a, request) == reference_bin(a, request));
                     }
                 }
-                CHECK_TRUE(s_get_bin_config_for_size(a, 0) == nullptr);
-                CHECK_TRUE(s_get_bin_config_for_size(a, 0xffffffffu) == nullptr);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 0) == nullptr);
+                CHECK_TRUE(ntest::get_bin_config_for_size(a, 0xffffffffu) == nullptr);
                 CHECK_TRUE(shutdown(a));
             }
         }
@@ -563,9 +563,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
 
             const u8 small_config = a->m_bin_config_array[0].m_region_cfg_index;
             const u8 large_config = a->m_bin_config_array[7].m_region_cfg_index;
-            region_t* first = s_create_region(a, small_config);
-            region_t* large = s_create_region(a, large_config);
-            region_t* last = s_create_region(a, small_config);
+            region_t* first = ntest::create_region(a, small_config);
+            region_t* large = ntest::create_region(a, large_config);
+            region_t* last = ntest::create_region(a, small_config);
             CHECK_TRUE(first != nullptr && large != nullptr && last != nullptr);
             if (first != nullptr && large != nullptr && last != nullptr)
             {
@@ -591,7 +591,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_EQUAL((u16)0, first->m_count);
                 CHECK_EQUAL((u16)0, first->m_free_slot_index);
                 CHECK_EQUAL((u16)0xffff, first->m_free_list);
-                CHECK_TRUE(s_create_region(a, small_config) == nullptr);
+                CHECK_TRUE(ntest::create_region(a, small_config) == nullptr);
                 CHECK_EQUAL((u32)4, a->m_next_region_index);
             }
             CHECK_TRUE(shutdown(a));
@@ -605,26 +605,26 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 return;
             const u8 small_config = a->m_bin_config_array[0].m_region_cfg_index;
             const u8 large_config = a->m_bin_config_array[7].m_region_cfg_index;
-            CHECK_TRUE(s_pop_active_region(a, small_config) == nullptr);
-            region_t* first = s_create_region(a, small_config);
-            region_t* other = first == nullptr ? nullptr : s_create_region(a, large_config);
-            region_t* second = other == nullptr ? nullptr : s_create_region(a, small_config);
+            CHECK_TRUE(ntest::pop_active_region(a, small_config) == nullptr);
+            region_t* first = ntest::create_region(a, small_config);
+            region_t* other = first == nullptr ? nullptr : ntest::create_region(a, large_config);
+            region_t* second = other == nullptr ? nullptr : ntest::create_region(a, small_config);
             CHECK_TRUE(second != nullptr);
             if (second != nullptr)
             {
-                CHECK_TRUE(s_pop_active_region(a, small_config) == second);
-                CHECK_TRUE(s_pop_active_region(a, large_config) == other);
-                CHECK_TRUE(s_pop_active_region(a, large_config) == nullptr);
-                CHECK_TRUE(s_pop_active_region(a, small_config) == first);
-                CHECK_TRUE(s_pop_active_region(a, small_config) == nullptr);
-                s_push_active_region(a, first);
-                s_push_active_region(a, second);
-                s_push_active_region(a, other);
-                CHECK_TRUE(s_pop_active_region(a, small_config) == second);
-                CHECK_TRUE(s_pop_active_region(a, small_config) == first);
-                CHECK_TRUE(s_pop_active_region(a, small_config) == nullptr);
-                CHECK_TRUE(s_pop_active_region(a, large_config) == other);
-                CHECK_TRUE(s_pop_active_region(a, large_config) == nullptr);
+                CHECK_TRUE(ntest::pop_active_region(a, small_config) == second);
+                CHECK_TRUE(ntest::pop_active_region(a, large_config) == other);
+                CHECK_TRUE(ntest::pop_active_region(a, large_config) == nullptr);
+                CHECK_TRUE(ntest::pop_active_region(a, small_config) == first);
+                CHECK_TRUE(ntest::pop_active_region(a, small_config) == nullptr);
+                ntest::push_active_region(a, first);
+                ntest::push_active_region(a, second);
+                ntest::push_active_region(a, other);
+                CHECK_TRUE(ntest::pop_active_region(a, small_config) == second);
+                CHECK_TRUE(ntest::pop_active_region(a, small_config) == first);
+                CHECK_TRUE(ntest::pop_active_region(a, small_config) == nullptr);
+                CHECK_TRUE(ntest::pop_active_region(a, large_config) == other);
+                CHECK_TRUE(ntest::pop_active_region(a, large_config) == nullptr);
                 CHECK_EQUAL((u16)0, first->m_count);
                 CHECK_EQUAL((u16)0, second->m_count);
                 CHECK_EQUAL((u16)0, other->m_count);
@@ -639,8 +639,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* single = s_create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
-            region_t* maximum = s_create_region(a, a->m_bin_config_array[1].m_region_cfg_index);
+            region_t* single = ntest::create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
+            region_t* maximum = ntest::create_region(a, a->m_bin_config_array[1].m_region_cfg_index);
             CHECK_TRUE(single != nullptr && maximum != nullptr);
             if (single != nullptr && maximum != nullptr)
             {
@@ -657,28 +657,28 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
+            region_t* region = ntest::create_region(a, 0);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
                 u32* slots = (u32*)(a->m_arena_memory_base + region->m_o_array);
                 slots[0] = 0x12345678;
                 slots[1] = 0xabcdef01;
-                CHECK_EQUAL((s32)0, s_pop_region_slot(a, region));
-                CHECK_EQUAL((s32)1, s_pop_region_slot(a, region));
-                CHECK_EQUAL((s32)-1, s_pop_region_slot(a, region));
-                CHECK_EQUAL((s32)-1, s_pop_region_slot(a, region));
+                CHECK_EQUAL((s32)0, ntest::pop_region_slot(a, region));
+                CHECK_EQUAL((s32)1, ntest::pop_region_slot(a, region));
+                CHECK_EQUAL((s32)-1, ntest::pop_region_slot(a, region));
+                CHECK_EQUAL((s32)-1, ntest::pop_region_slot(a, region));
                 CHECK_EQUAL((u16)2, region->m_free_slot_index);
                 CHECK_EQUAL((u32)0x12345678, slots[0]);
                 CHECK_EQUAL((u32)0xabcdef01, slots[1]);
-                s_push_region_slot(a, region, 0);
-                s_push_region_slot(a, region, 1);
-                CHECK_EQUAL((s32)1, s_pop_region_slot(a, region));
-                CHECK_EQUAL((s32)0, s_pop_region_slot(a, region));
-                CHECK_EQUAL((s32)-1, s_pop_region_slot(a, region));
+                ntest::push_region_slot(a, region, 0);
+                ntest::push_region_slot(a, region, 1);
+                CHECK_EQUAL((s32)1, ntest::pop_region_slot(a, region));
+                CHECK_EQUAL((s32)0, ntest::pop_region_slot(a, region));
+                CHECK_EQUAL((s32)-1, ntest::pop_region_slot(a, region));
                 CHECK_EQUAL((u16)2, region->m_free_slot_index);
                 CHECK_EQUAL((u16)0xffff, region->m_free_list);
-                CHECK_TRUE(s_create_block(a, region, 0) == nullptr);
+                CHECK_TRUE(ntest::create_block(a, region, 0) == nullptr);
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)2, region->m_free_slot_index);
                 CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
@@ -694,15 +694,15 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 return;
 
             arena_pool_t* pool = &a->m_arenas[12];
-            u32* slots = (u32*)s_allocate(pool);
+            u32* slots = (u32*)ntest::pool_allocate(pool);
             CHECK_TRUE(slots != nullptr);
             if (slots != nullptr)
             {
                 for (u32 i = 0; i < 1024; ++i)
                     slots[i] = i;
-                s_free(pool, slots);
+                ntest::pool_free(pool, slots);
 
-                region_t* region = s_create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
+                region_t* region = ntest::create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
                 CHECK_TRUE(region != nullptr);
                 if (region != nullptr)
                 {
@@ -727,12 +727,12 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             arena_pool_t& array_pool = a->m_arenas[12];
             const u32 reserved_pages = array_pool.m_reserved_pages;
             array_pool.m_reserved_pages = 0;
-            CHECK_TRUE(s_create_region(a, config) == nullptr);
+            CHECK_TRUE(ntest::create_region(a, config) == nullptr);
             CHECK_EQUAL((u32)0, a->m_next_region_index);
             CHECK_EQUAL((u32)0xffffffff, a->m_o_region_lookup_array[0]);
             CHECK_EQUAL((u32)0xffffffff, a->m_active_o_region_per_region_index[config]);
             array_pool.m_reserved_pages = reserved_pages;
-            region_t* region = s_create_region(a, config);
+            region_t* region = ntest::create_region(a, config);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
                 CHECK_TRUE((byte*)region == a->m_arenas[1].m_memory_base);
@@ -748,19 +748,19 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 return;
 
             const u8 config = a->m_bin_config_array[0].m_region_cfg_index;
-            region_t* older = s_create_region(a, config);
-            region_t* region = s_create_region(a, config);
+            region_t* older = ntest::create_region(a, config);
+            region_t* region = ntest::create_region(a, config);
             CHECK_TRUE(older != nullptr && region != nullptr);
             if (older != nullptr && region != nullptr)
             {
                 arena_pool_t* bin_pool = &a->m_arenas[4];
-                u64* recycled = (u64*)s_allocate(bin_pool);
+                u64* recycled = (u64*)ntest::pool_allocate(bin_pool);
                 CHECK_TRUE(recycled != nullptr);
                 if (recycled != nullptr)
                 {
                     recycled[1] = 0x123456789abcdef0ull;
-                    s_free(bin_pool, recycled);
-                    chunk_t* chunk = s_create_chunk(a, region, 0);
+                    ntest::pool_free(bin_pool, recycled);
+                    chunk_t* chunk = ntest::create_chunk(a, region, 0);
                     CHECK_TRUE(chunk != nullptr);
                     if (chunk != nullptr)
                     {
@@ -787,7 +787,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                         CHECK_EQUAL((u16)1, region->m_count);
                         CHECK_EQUAL((u16)1, region->m_free_slot_index);
 
-                        block_t* block = s_create_block(a, region, 1);
+                        block_t* block = ntest::create_block(a, region, 1);
                         CHECK_TRUE(block != nullptr);
                         if (block != nullptr)
                         {
@@ -801,12 +801,12 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                             CHECK_EQUAL((u32)cRegionArenaIndex, region_offset >> a->m_arena_size_sizeshift);
                             CHECK_EQUAL((u16)2, region->m_count);
                             CHECK_EQUAL((u32)((byte*)older - a->m_arena_memory_base), a->m_active_o_region_per_region_index[config]);
-                            CHECK_TRUE(s_create_block(a, region, 1) == nullptr);
+                            CHECK_TRUE(ntest::create_block(a, region, 1) == nullptr);
                         }
                     }
                 }
 
-                chunk_t* small = s_create_chunk(a, older, 1);
+                chunk_t* small = ntest::create_chunk(a, older, 1);
                 CHECK_TRUE(small != nullptr);
                 if (small != nullptr)
                     CHECK_EQUAL((u32)0xffffffff, small->m_o_bin1);
@@ -821,20 +821,20 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
+            region_t* region = ntest::create_region(a, 0);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
                 arena_pool_t& pool = a->m_arenas[4];
                 const u32 reserved = pool.m_reserved_pages;
                 pool.m_reserved_pages = 0;
-                CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
+                CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
                 CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 byte* cursor = a->m_arenas[0].m_memory_cursor;
                 pool.m_reserved_pages = reserved;
-                chunk_t* chunk = s_create_chunk(a, region, 0);
+                chunk_t* chunk = ntest::create_chunk(a, region, 0);
                 CHECK_TRUE(chunk != nullptr);
                 if (chunk != nullptr)
                 {
@@ -852,27 +852,27 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
+            region_t* region = ntest::create_region(a, 0);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
                 arena_pool_t& pool = a->m_arenas[0];
                 const u32 reserved = pool.m_reserved_pages;
                 pool.m_reserved_pages = 0;
-                CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
+                CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
                 CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 CHECK_TRUE(pool.m_memory_cursor == pool.m_memory_base);
-                block_t* block = s_create_block(a, region, 0);
+                block_t* block = ntest::create_block(a, region, 0);
                 CHECK_TRUE(block != nullptr);
                 if (block != nullptr)
                 {
                     CHECK_TRUE((byte*)block == a->m_arenas[cBlockArenaIndex].m_memory_base);
-                    CHECK_TRUE(s_free_block(a, block));
+                    CHECK_TRUE(ntest::free_block(a, block));
                 }
                 pool.m_reserved_pages = reserved;
-                chunk_t* chunk = s_create_chunk(a, region, 0);
+                chunk_t* chunk = ntest::create_chunk(a, region, 0);
                 CHECK_TRUE((byte*)chunk == pool.m_memory_base);
             }
             CHECK_TRUE(shutdown(a));
@@ -885,7 +885,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
+            region_t* region = ntest::create_region(a, 0);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
@@ -893,7 +893,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 region->m_free_slot_index = 1;
                 region->m_free_list = 0;
                 slots[0] = 0xffffu;
-                block_t* block = s_create_block(a, region, 0);
+                block_t* block = ntest::create_block(a, region, 0);
                 CHECK_TRUE(block != nullptr);
                 if (block != nullptr)
                 {
@@ -914,13 +914,13 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* older = s_create_region(a, 0);
-            region_t* region = s_create_region(a, 0);
+            region_t* older = ntest::create_region(a, 0);
+            region_t* region = ntest::create_region(a, 0);
             CHECK_TRUE(older != nullptr && region != nullptr);
             if (older != nullptr && region != nullptr)
             {
-                block_t* first = s_create_block(a, region, 0);
-                block_t* second = s_create_block(a, region, 0);
+                block_t* first = ntest::create_block(a, region, 0);
+                block_t* second = ntest::create_block(a, region, 0);
                 CHECK_TRUE(first != nullptr && second != nullptr);
                 if (first != nullptr && second != nullptr)
                 {
@@ -932,13 +932,13 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     const u32 region_offset = (u32)((byte*)region - a->m_arena_memory_base);
                     const u32 older_offset = (u32)((byte*)older - a->m_arena_memory_base);
                     CHECK_EQUAL(older_offset, a->m_active_o_region_per_region_index[0]);
-                    CHECK_TRUE(s_free_block(a, first));
+                    CHECK_TRUE(ntest::free_block(a, first));
                     CHECK_EQUAL((u16)1, region->m_count);
                     CHECK_EQUAL((u16)0, region->m_free_list);
                     CHECK_EQUAL((u32)0xffff, slots[0]);
                     CHECK_EQUAL(region_offset, a->m_active_o_region_per_region_index[0]);
                     CHECK_EQUAL(older_offset, region->m_o_next);
-                    CHECK_TRUE(s_free_block(a, second));
+                    CHECK_TRUE(ntest::free_block(a, second));
                     CHECK_EQUAL((u16)0, region->m_count);
                     CHECK_EQUAL((u16)1, region->m_free_list);
                     CHECK_EQUAL((u32)0, slots[1]);
@@ -946,8 +946,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     CHECK_EQUAL(older_offset, region->m_o_next);
                     CHECK_EQUAL(region_offset, a->m_o_region_lookup_array[1]);
 
-                    block_t* reused_second = s_create_block(a, region, 0);
-                    block_t* reused_first = s_create_block(a, region, 0);
+                    block_t* reused_second = ntest::create_block(a, region, 0);
+                    block_t* reused_first = ntest::create_block(a, region, 0);
                     CHECK_TRUE(reused_second == second && reused_first == first);
                     if (reused_second != nullptr && reused_first != nullptr)
                     {
@@ -976,18 +976,18 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             const u32 region_pages = regions.m_reserved_pages;
             const u32 block_pages = blocks.m_reserved_pages;
             blocks.m_reserved_pages = 0;
-            region_t* region = s_create_region(a, 0);
+            region_t* region = ntest::create_region(a, 0);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
-                CHECK_TRUE(s_create_block(a, region, 0) == nullptr);
+                CHECK_TRUE(ntest::create_block(a, region, 0) == nullptr);
                 blocks.m_reserved_pages = block_pages;
                 regions.m_reserved_pages = 0;
-                CHECK_TRUE(s_create_region(a, 0) == nullptr);
-                block_t* block = s_create_block(a, region, 0);
+                CHECK_TRUE(ntest::create_region(a, 0) == nullptr);
+                block_t* block = ntest::create_block(a, region, 0);
                 CHECK_TRUE(block != nullptr);
                 if (block != nullptr)
-                    CHECK_TRUE(s_free_block(a, block));
+                    CHECK_TRUE(ntest::free_block(a, block));
             }
             regions.m_reserved_pages = region_pages;
             blocks.m_reserved_pages = block_pages;
@@ -1001,9 +1001,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
-            block_t* first = region == nullptr ? nullptr : s_create_block(a, region, 0);
-            block_t* second = first == nullptr ? nullptr : s_create_block(a, region, 0);
+            region_t* region = ntest::create_region(a, 0);
+            block_t* first = region == nullptr ? nullptr : ntest::create_block(a, region, 0);
+            block_t* second = first == nullptr ? nullptr : ntest::create_block(a, region, 0);
             CHECK_TRUE(first != nullptr && second != nullptr);
             if (first != nullptr && second != nullptr)
             {
@@ -1022,7 +1022,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     second_address[0] = 0x42;
                     second_address[page_size * 2 - 1] = 0x43;
                     second_address[page_size * 2] = 0x46;
-                    CHECK_TRUE(s_free_block(a, second));
+                    CHECK_TRUE(ntest::free_block(a, second));
                     CHECK_EQUAL((u8)0x41, first_address[0]);
                     CHECK_EQUAL((u16)1, region->m_count);
                     CHECK_EQUAL((u16)1, region->m_free_list);
@@ -1044,7 +1044,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                         CHECK_TRUE(v_alloc_decommit(second_address, page_size * 2));
                     }
                     CHECK_TRUE(v_alloc_decommit(second_address + page_size * 2, page_size));
-                    CHECK_TRUE(s_free_block(a, first));
+                    CHECK_TRUE(ntest::free_block(a, first));
                 }
             }
             CHECK_TRUE(shutdown(a));
@@ -1058,8 +1058,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
-            block_t* block = region == nullptr ? nullptr : s_create_block(a, region, 0);
+            region_t* region = ntest::create_region(a, 0);
+            block_t* block = region == nullptr ? nullptr : ntest::create_block(a, region, 0);
             CHECK_TRUE(block != nullptr);
             if (block != nullptr)
             {
@@ -1072,14 +1072,14 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     u32* slots = (u32*)(a->m_arena_memory_base + region->m_o_array);
                     const u32 block_offset = (u32)((byte*)block - a->m_arena_memory_base);
                     a->m_memory_base = base + 1;
-                    CHECK_FALSE(s_free_block(a, block));
+                    CHECK_FALSE(ntest::free_block(a, block));
                     a->m_memory_base = base;
                     CHECK_EQUAL((u32)1, block->m_pages);
                     CHECK_EQUAL((u16)1, region->m_count);
                     CHECK_EQUAL((u16)0xffff, region->m_free_list);
                     CHECK_EQUAL(block_offset, slots[0]);
                     CHECK_EQUAL((u32)0xffffffff, a->m_active_o_region_per_region_index[0]);
-                    CHECK_TRUE(s_free_block(a, block));
+                    CHECK_TRUE(ntest::free_block(a, block));
                     CHECK_EQUAL((u16)0, region->m_count);
                     CHECK_EQUAL((u32)((byte*)region - a->m_arena_memory_base), a->m_active_o_region_per_region_index[0]);
                 }
@@ -1095,25 +1095,25 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
+            region_t* region = ntest::create_region(a, 0);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
                 arena_pool_t& metadata = a->m_arenas[0];
                 const u32 reserved = metadata.m_reserved_pages;
                 metadata.m_reserved_pages = 0;
-                CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
+                CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
                 arena_pool_t& structs = a->m_arenas[cBlockArenaIndex];
                 const u32 struct_reserved = structs.m_reserved_pages;
                 structs.m_reserved_pages = 0;
-                CHECK_TRUE(s_create_block(a, region, 0) == nullptr);
+                CHECK_TRUE(ntest::create_block(a, region, 0) == nullptr);
                 structs.m_reserved_pages = struct_reserved;
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
                 metadata.m_reserved_pages = reserved;
 
-                chunk_t* first = s_create_chunk(a, region, 0);
-                chunk_t* second = s_create_chunk(a, region, 0);
+                chunk_t* first = ntest::create_chunk(a, region, 0);
+                chunk_t* second = ntest::create_chunk(a, region, 0);
                 CHECK_TRUE(first != nullptr && second != nullptr);
                 if (first != nullptr && second != nullptr)
                 {
@@ -1133,27 +1133,27 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            CHECK_TRUE(s_pop_not_full_chunk(a, 0) == nullptr);
-            region_t* region = s_create_region(a, 0);
-            chunk_t* first = region == nullptr ? nullptr : s_create_chunk(a, region, 0);
-            chunk_t* second = first == nullptr ? nullptr : s_create_chunk(a, region, 0);
-            chunk_t* other = second == nullptr ? nullptr : s_create_chunk(a, region, 1);
+            CHECK_TRUE(ntest::pop_not_full_chunk(a, 0) == nullptr);
+            region_t* region = ntest::create_region(a, 0);
+            chunk_t* first = region == nullptr ? nullptr : ntest::create_chunk(a, region, 0);
+            chunk_t* second = first == nullptr ? nullptr : ntest::create_chunk(a, region, 0);
+            chunk_t* other = second == nullptr ? nullptr : ntest::create_chunk(a, region, 1);
             CHECK_TRUE(other != nullptr);
             if (other != nullptr)
             {
-                CHECK_TRUE(s_pop_not_full_chunk(a, 0) == second);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 1) == other);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 1) == nullptr);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 0) == first);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 0) == nullptr);
-                s_push_not_full_chunk(a, first);
-                s_push_not_full_chunk(a, second);
-                s_push_not_full_chunk(a, other);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 0) == second);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 0) == first);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 0) == nullptr);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 1) == other);
-                CHECK_TRUE(s_pop_not_full_chunk(a, 1) == nullptr);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 0) == second);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 1) == other);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 1) == nullptr);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 0) == first);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 0) == nullptr);
+                ntest::push_not_full_chunk(a, first);
+                ntest::push_not_full_chunk(a, second);
+                ntest::push_not_full_chunk(a, other);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 0) == second);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 0) == first);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 0) == nullptr);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 1) == other);
+                CHECK_TRUE(ntest::pop_not_full_chunk(a, 1) == nullptr);
                 CHECK_EQUAL((u16)3, region->m_count);
             }
             CHECK_TRUE(shutdown(a));
@@ -1166,13 +1166,13 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* older = s_create_region(a, 0);
-            region_t* region = s_create_region(a, 0);
+            region_t* older = ntest::create_region(a, 0);
+            region_t* region = ntest::create_region(a, 0);
             CHECK_TRUE(older != nullptr && region != nullptr);
             if (older != nullptr && region != nullptr)
             {
-                chunk_t* first = s_create_chunk(a, region, 3);
-                chunk_t* chunk = s_create_chunk(a, region, 3);
+                chunk_t* first = ntest::create_chunk(a, region, 3);
+                chunk_t* chunk = ntest::create_chunk(a, region, 3);
                 CHECK_TRUE(first != nullptr && chunk != nullptr);
                 if (first != nullptr && chunk != nullptr)
                 {
@@ -1184,7 +1184,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     byte* expected = a->m_memory_base + ((u64)1 << 24) + ((u64)1 << 14);
                     for (u32 i = 0; i < 67; ++i)
                     {
-                        byte* item = (byte*)s_allocate_chunk_item(a, chunk);
+                        byte* item = (byte*)ntest::allocate_chunk_item(a, chunk);
                         CHECK_TRUE(item == expected + i * 24);
                         if (item != nullptr)
                         {
@@ -1192,12 +1192,12 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                             item[23] = (byte)(i + 1);
                         }
                     }
-                    s_free_chunk_item(a, chunk, expected + 64 * 24);
-                    CHECK_TRUE(s_allocate_chunk_item(a, chunk) == expected + 64 * 24);
+                    ntest::free_chunk_item(a, chunk, expected + 64 * 24);
+                    CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == expected + 64 * 24);
                     CHECK_EQUAL((u16)67, info->m_item_free_index);
                     for (u32 i = 67; i < 682; ++i)
                     {
-                        byte* item = (byte*)s_allocate_chunk_item(a, chunk);
+                        byte* item = (byte*)ntest::allocate_chunk_item(a, chunk);
                         CHECK_TRUE(item == expected + i * 24);
                         if (item != nullptr)
                         {
@@ -1210,14 +1210,14 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     CHECK_EQUAL((u8)(682 & 0xff), expected[681 * 24 + 23]);
                     CHECK_EQUAL((u16)682, info->m_item_count);
                     CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[3]);
-                    s_free_chunk_item(a, chunk, expected + 681 * 24);
-                    s_free_chunk_item(a, chunk, expected + 64 * 24);
+                    ntest::free_chunk_item(a, chunk, expected + 681 * 24);
+                    ntest::free_chunk_item(a, chunk, expected + 64 * 24);
                     CHECK_EQUAL((u16)680, info->m_item_count);
                     CHECK_EQUAL((u16)682, info->m_item_free_index);
                     CHECK_EQUAL((u32)((byte*)chunk - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[3]);
                     CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), chunk->m_o_next);
-                    CHECK_TRUE(s_allocate_chunk_item(a, chunk) == expected + 64 * 24);
-                    CHECK_TRUE(s_allocate_chunk_item(a, chunk) == expected + 681 * 24);
+                    CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == expected + 64 * 24);
+                    CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == expected + 681 * 24);
                     CHECK_EQUAL((u16)682, info->m_item_count);
                     CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[3]);
                 }
@@ -1232,15 +1232,15 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
-            chunk_t* chunk = region == nullptr ? nullptr : s_create_chunk(a, region, 0);
+            region_t* region = ntest::create_region(a, 0);
+            chunk_t* chunk = region == nullptr ? nullptr : ntest::create_chunk(a, region, 0);
             CHECK_TRUE(chunk != nullptr);
             if (chunk != nullptr)
             {
                 chunk_t* info = chunk;
-                byte* first = (byte*)s_allocate_chunk_item(a, chunk);
+                byte* first = (byte*)ntest::allocate_chunk_item(a, chunk);
                 CHECK_TRUE(first == a->m_memory_base);
-                byte* second = (byte*)s_allocate_chunk_item(a, chunk);
+                byte* second = (byte*)ntest::allocate_chunk_item(a, chunk);
                 CHECK_TRUE(second == a->m_memory_base + 8);
                 if (first != nullptr && second != nullptr)
                 {
@@ -1251,16 +1251,16 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 if (first != nullptr && second != nullptr)
                 {
-                    s_free_chunk_item(a, chunk, first);
-                    s_free_chunk_item(a, chunk, second);
+                    ntest::free_chunk_item(a, chunk, first);
+                    ntest::free_chunk_item(a, chunk, second);
                     CHECK_EQUAL((u16)0, info->m_item_count);
                     CHECK_EQUAL((u16)2, info->m_item_free_index);
                     CHECK_EQUAL((u32)((byte*)chunk - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[0]);
                     CHECK_EQUAL((u32)0xffffffff, chunk->m_o_next);
                     CHECK_EQUAL((u8)42, first[0]);
                     CHECK_EQUAL((u8)43, second[7]);
-                    CHECK_TRUE(s_allocate_chunk_item(a, chunk) == first);
-                    CHECK_TRUE(s_allocate_chunk_item(a, chunk) == second);
+                    CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == first);
+                    CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == second);
                     CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 }
             }
@@ -1274,14 +1274,14 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
-            chunk_t* first = region == nullptr ? nullptr : s_create_chunk(a, region, 0);
-            byte* item = first == nullptr ? nullptr : (byte*)s_allocate_chunk_item(a, first);
-            chunk_t* second = item == nullptr ? nullptr : s_create_chunk(a, region, 0);
+            region_t* region = ntest::create_region(a, 0);
+            chunk_t* first = region == nullptr ? nullptr : ntest::create_chunk(a, region, 0);
+            byte* item = first == nullptr ? nullptr : (byte*)ntest::allocate_chunk_item(a, first);
+            chunk_t* second = item == nullptr ? nullptr : ntest::create_chunk(a, region, 0);
             CHECK_TRUE(second != nullptr);
             if (second != nullptr)
             {
-                s_free_chunk_item(a, first, item);
+                ntest::free_chunk_item(a, first, item);
                 CHECK_EQUAL((u16)0, first->m_item_count);
                 CHECK_EQUAL((u32)((byte*)second - a->m_arena_memory_base), a->m_not_full_o_chunks_per_bin_index[0]);
                 CHECK_EQUAL((u32)((byte*)first - a->m_arena_memory_base), second->m_o_next);
@@ -1297,8 +1297,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
-            chunk_t* first = region == nullptr ? nullptr : s_create_chunk(a, region, 0);
+            region_t* region = ntest::create_region(a, 0);
+            chunk_t* first = region == nullptr ? nullptr : ntest::create_chunk(a, region, 0);
             CHECK_TRUE(first != nullptr);
             if (first != nullptr)
             {
@@ -1308,7 +1308,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 region->m_free_slot_index = 2;
                 region->m_free_list = 1;
                 slots[1] = 0xffffu;
-                chunk_t* chunk = s_create_chunk(a, region, 0);
+                chunk_t* chunk = ntest::create_chunk(a, region, 0);
                 CHECK_TRUE(chunk != nullptr);
                 if (chunk != nullptr)
                 {
@@ -1321,7 +1321,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     memory[chunk_size - 1] = 0x5a;
                     CHECK_EQUAL((u8)0xa5, a->m_memory_base[chunk_size - 1]);
                     CHECK_EQUAL((u8)0x5a, memory[chunk_size - 1]);
-                    CHECK_TRUE(s_allocate_chunk_item(a, chunk) == memory);
+                    CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == memory);
                     CHECK_EQUAL((u8)1, memory[0]);
                 }
             }
@@ -1335,7 +1335,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
+            region_t* region = ntest::create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
@@ -1343,7 +1343,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 slots[0] = 0x12345678;
                 byte* managed_base = a->m_memory_base;
                 a->m_memory_base = managed_base + 1;
-                CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
+                CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
                 a->m_memory_base = managed_base;
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
@@ -1352,28 +1352,28 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
                 CHECK_EQUAL((u32)((byte*)region - a->m_arena_memory_base), a->m_active_o_region_per_region_index[region->m_region_cfg_index]);
                 byte* cursor = a->m_arenas[0].m_memory_cursor;
-                chunk_t* chunk = s_create_chunk(a, region, 0);
+                chunk_t* chunk = ntest::create_chunk(a, region, 0);
                 CHECK_TRUE(chunk != nullptr);
                 if (chunk != nullptr)
                 {
                     CHECK_TRUE((byte*)chunk == a->m_arenas[0].m_memory_base);
                     CHECK_TRUE(a->m_arenas[0].m_memory_cursor == cursor);
                     CHECK_TRUE(a->m_arena_memory_base + chunk->m_o_bin1 == a->m_arenas[8].m_memory_base);
-                    CHECK_TRUE(s_allocate_chunk_item(a, chunk) == managed_base);
-                    block_t* block = s_create_block(a, region, 0);
+                    CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == managed_base);
+                    block_t* block = ntest::create_block(a, region, 0);
                     CHECK_TRUE(block != nullptr);
                     if (block != nullptr)
                     {
-                        CHECK_TRUE(s_free_block(a, block));
+                        CHECK_TRUE(ntest::free_block(a, block));
                         CHECK_EQUAL((u16)1, region->m_free_list);
                         a->m_memory_base = managed_base + 1;
-                        CHECK_TRUE(s_create_chunk(a, region, 0) == nullptr);
+                        CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
                         a->m_memory_base = managed_base;
                         CHECK_EQUAL((u16)1, region->m_count);
                         CHECK_EQUAL((u16)2, region->m_free_slot_index);
                         CHECK_EQUAL((u16)1, region->m_free_list);
                         CHECK_EQUAL((u32)0xffff, slots[1]);
-                        chunk_t* retry = s_create_chunk(a, region, 0);
+                        chunk_t* retry = ntest::create_chunk(a, region, 0);
                         CHECK_TRUE(retry != nullptr);
                         if (retry != nullptr)
                             CHECK_EQUAL((u16)1, retry->m_index);
@@ -1391,15 +1391,15 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
-            region_t* region = s_create_region(a, 0);
-            chunk_t* chunk = region == nullptr ? nullptr : s_create_chunk(a, region, 1);
+            region_t* region = ntest::create_region(a, 0);
+            chunk_t* chunk = region == nullptr ? nullptr : ntest::create_chunk(a, region, 1);
             CHECK_TRUE(chunk != nullptr);
             if (chunk != nullptr)
             {
                 CHECK_EQUAL((u32)16, a->m_bin_config_array[1].m_item_size);
                 CHECK_EQUAL((u32)1024, a->m_bin_config_array[1].m_item_capacity);
-                CHECK_TRUE(s_allocate_chunk_item(a, chunk) == a->m_memory_base);
-                CHECK_TRUE(s_allocate_chunk_item(a, chunk) == a->m_memory_base + 16);
+                CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == a->m_memory_base);
+                CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == a->m_memory_base + 16);
             }
             CHECK_TRUE(shutdown(a));
         }
@@ -1419,14 +1419,14 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             arena_pool_t invalid = *pool;
             ++invalid.m_memory_base;
             ++invalid.m_memory_cursor;
-            CHECK_TRUE(s_allocate(&invalid) == nullptr);
+            CHECK_TRUE(ntest::pool_allocate(&invalid) == nullptr);
             CHECK_TRUE(invalid.m_memory_cursor == invalid.m_memory_base);
             CHECK_EQUAL((u32)0, invalid.m_committed_pages);
 #endif
             void* first = nullptr;
             for (u32 i = 0; i < count; ++i)
             {
-                byte* item = (byte*)s_allocate(pool);
+                byte* item = (byte*)ntest::pool_allocate(pool);
                 CHECK_TRUE(item != nullptr);
                 if (item == nullptr)
                     break;
@@ -1437,16 +1437,16 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 item[pool->m_allocation_size - 1] = (byte)i;
                 CHECK_EQUAL((u32)(((i + 1) * pool->m_allocation_size + page_size - 1) / page_size), pool->m_committed_pages);
             }
-            CHECK_TRUE(s_allocate(pool) == nullptr);
+            CHECK_TRUE(ntest::pool_allocate(pool) == nullptr);
             CHECK_TRUE(pool->m_memory_cursor == pool->m_memory_base + count * pool->m_allocation_size);
             if (first != nullptr)
             {
-                s_free(pool, first);
-                CHECK_TRUE(s_allocate(pool) == first);
-                CHECK_TRUE(s_allocate(pool) == nullptr);
+                ntest::pool_free(pool, first);
+                CHECK_TRUE(ntest::pool_allocate(pool) == first);
+                CHECK_TRUE(ntest::pool_allocate(pool) == nullptr);
             }
             arena_pool_t* large_pool = &a->m_arenas[13];
-            byte* large = (byte*)s_allocate(large_pool);
+            byte* large = (byte*)ntest::pool_allocate(large_pool);
             CHECK_TRUE(large != nullptr);
             if (large != nullptr)
             {

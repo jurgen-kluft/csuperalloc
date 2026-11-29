@@ -60,7 +60,7 @@ namespace ncore
         static inline T s_align_up(T value, T alignment)
         { return (value + alignment - 1) & ~(alignment - 1); }
 
-        bool s_build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count)
+        static bool s_build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count)
         {
             for (u32 i = 0; i < cPresenceBytes; ++i)
                 presence[i] = 0xFF;
@@ -84,7 +84,7 @@ namespace ncore
             return true;
         }
 
-        void s_build_bin_config_chunks(const alloc_config_t* configs, u32 count, bin_config_t* bins, u8* presence)
+        static void s_build_bin_config_chunks(const alloc_config_t* configs, u32 count, bin_config_t* bins, u8* presence)
         {
             for (u32 i = 0; i < count; ++i)
             {
@@ -95,7 +95,7 @@ namespace ncore
             }
         }
 
-        bool s_build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count)
+        static bool s_build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count)
         {
             for (u32 i = 0; i < cPresenceBytes; ++i)
                 presence[i] = 0xFF;
@@ -130,7 +130,7 @@ namespace ncore
             }
         }
 
-        void* s_allocate(arena_pool_t* arena)
+        static void* s_allocate(arena_pool_t* arena)
         {
             if (arena->m_free_list == 0xffffffff)
             {
@@ -163,7 +163,7 @@ namespace ncore
             }
         }
 
-        void s_free(arena_pool_t* arena, void* ptr)
+        static void s_free(arena_pool_t* arena, void* ptr)
         {
             ASSERT(((uint_t)ptr & 0x3) == 0);
             *((u32*)ptr)       = arena->m_free_list;
@@ -195,21 +195,15 @@ namespace ncore
             return v_alloc_release(a->m_config_memory_base, (uint_t)a->m_config_memory_size);
         }
 
-        static void s_release_reservation(byte* base, u64 size)
-        {
-            if (base != nullptr && !v_alloc_release(base, (uint_t)size))
-                ASSERTS(false, "Failed to release v3 allocator reservation");
-        }
-
         template <typename T>
-        static T* s_advance_cursor(byte*& cursor, u64 count)
+        static T* s_cursor_advance(byte*& cursor, u64 count)
         {
             T* result = (T*)cursor;
             cursor += sizeof(T) * count;
             return result;
         }
 
-        static bool s_commit_cursor(byte* base, byte* cursor, u64& committed, u32 page_size)
+        static bool s_cursor_commit(byte* base, byte* cursor, u64& committed, u32 page_size)
         {
             const u64 end      = (u64)(cursor - base);
             const u64 required = (end + page_size - 1) & ~((u64)page_size - 1);
@@ -220,6 +214,13 @@ namespace ncore
                 committed = required;
             }
             return true;
+        }
+
+
+        static inline void s_release_reservation(byte* base, u64 size)
+        {
+            if (base != nullptr && !v_alloc_release(base, (uint_t)size))
+                ASSERTS(false, "Failed to release v3 allocator reservation");
         }
 
         static allocator_t* s_release_allocator_reservations(byte* config_base, u64 config_size, byte* arena_base, u64 arena_size, byte* managed_base, u64 managed_size)
@@ -302,15 +303,15 @@ namespace ncore
 
             byte*        cursor    = data_memory_base;
             u64          committed = 0;
-            allocator_t* a         = s_advance_cursor<allocator_t>(cursor, 1);
-            if (!s_commit_cursor(data_memory_base, cursor, committed, page_size))
+            allocator_t* a         = s_cursor_advance<allocator_t>(cursor, 1);
+            if (!s_cursor_commit(data_memory_base, cursor, committed, page_size))
                 return s_release_allocator_reservations(data_memory_base, config_size, arena_memory_base, pool_total, managed_memory_base, managed_size);
 
-            chunk_config_t*  chunk_config_array  = s_advance_cursor<chunk_config_t>(cursor, cConfigSlots);
-            region_config_t* region_config_array = s_advance_cursor<region_config_t>(cursor, cConfigSlots);
-            bin_config_t*    bin_config_array    = s_advance_cursor<bin_config_t>(cursor, cConfigSlots);
-            u8*              presence            = s_advance_cursor<u8>(cursor, cPresenceBytes);
-            if (!s_commit_cursor(data_memory_base, cursor, committed, page_size))
+            chunk_config_t*  chunk_config_array  = s_cursor_advance<chunk_config_t>(cursor, cConfigSlots);
+            region_config_t* region_config_array = s_cursor_advance<region_config_t>(cursor, cConfigSlots);
+            bin_config_t*    bin_config_array    = s_cursor_advance<bin_config_t>(cursor, cConfigSlots);
+            u8*              presence            = s_cursor_advance<u8>(cursor, cPresenceBytes);
+            if (!s_cursor_commit(data_memory_base, cursor, committed, page_size))
                 return s_release_allocator_reservations(data_memory_base, config_size, arena_memory_base, pool_total, managed_memory_base, managed_size);
 
             u8 chunk_count = 0;
@@ -341,12 +342,12 @@ namespace ncore
             a->m_arena_size_sizeshift = math::ilog2(pool_size);
 
             cursor                                     = presence;
-            a->m_not_full_o_chunks_per_bin_index       = s_advance_cursor<u32>(cursor, count);
-            a->m_cached_empty_o_chunks_per_chunk_index = s_advance_cursor<u32>(cursor, chunk_count);
-            a->m_active_o_region_per_region_index      = s_advance_cursor<u32>(cursor, region_count);
-            a->m_unused_o_region_per_region_index      = s_advance_cursor<u32>(cursor, region_count);
-            a->m_o_region_lookup_array                 = s_advance_cursor<u32>(cursor, lookup_count);
-            if (!s_commit_cursor(data_memory_base, cursor, committed, page_size))
+            a->m_not_full_o_chunks_per_bin_index       = s_cursor_advance<u32>(cursor, count);
+            a->m_cached_empty_o_chunks_per_chunk_index = s_cursor_advance<u32>(cursor, chunk_count);
+            a->m_active_o_region_per_region_index      = s_cursor_advance<u32>(cursor, region_count);
+            a->m_unused_o_region_per_region_index      = s_cursor_advance<u32>(cursor, region_count);
+            a->m_o_region_lookup_array                 = s_cursor_advance<u32>(cursor, lookup_count);
+            if (!s_cursor_commit(data_memory_base, cursor, committed, page_size))
                 return s_release_allocator_reservations(data_memory_base, config_size, arena_memory_base, pool_total, managed_memory_base, managed_size);
 
             for (u32 i = 0; i < count; ++i)
@@ -414,13 +415,13 @@ namespace ncore
 
         static inline u8        s_pointer_to_arena_index(allocator_t* a, void* ptr) { return (u8)(((byte*)ptr - a->m_arena_memory_base) >> a->m_arena_size_sizeshift); }
         static inline u32       s_region_to_offset(allocator_t* a, region_t* region) { return (u32)((byte*)region - a->m_arena_memory_base); }
-        static inline region_t* s_offset_to_region(allocator_t* a, u32 offset) { return (region_t*)(a->m_arena_memory_base + offset); }
+        static inline region_t* s_region_from_offset(allocator_t* a, u32 offset) { return (region_t*)(a->m_arena_memory_base + offset); }
         static inline u32       s_chunk_to_offset(allocator_t* a, chunk_t* chunk) { return (u32)((byte*)chunk - a->m_arena_memory_base); }
-        static inline chunk_t*  s_offset_to_chunk(allocator_t* a, u32 offset) { return (chunk_t*)(a->m_arena_memory_base + offset); }
+        static inline chunk_t*  s_chunk_from_offset(allocator_t* a, u32 offset) { return (chunk_t*)(a->m_arena_memory_base + offset); }
         static inline u32       s_block_to_offset(allocator_t* a, block_t* block) { return (u32)((byte*)block - a->m_arena_memory_base); }
-        static inline block_t*  s_offset_to_block(allocator_t* a, u32 offset) { return (block_t*)(a->m_arena_memory_base + offset); }
+        static inline block_t*  s_block_from_offset(allocator_t* a, u32 offset) { return (block_t*)(a->m_arena_memory_base + offset); }
         static inline u32       s_array_to_offset(allocator_t* a, void* array) { return (u32)((byte*)array - a->m_arena_memory_base); }
-        static inline u32*      s_offset_to_array(allocator_t* a, u32 offset) { return (u32*)(a->m_arena_memory_base + offset); }
+        static inline u32*      s_array_from_offset(allocator_t* a, u32 offset) { return (u32*)(a->m_arena_memory_base + offset); }
 
         static chunk_t*  s_allocate_chunk_struct(allocator_t* a) { return (chunk_t*)s_allocate(&a->m_arenas[cChunkArenaIndex]); }
         static block_t*  s_allocate_block_struct(allocator_t* a) { return (block_t*)s_allocate(&a->m_arenas[cBlockArenaIndex]); }
@@ -463,24 +464,24 @@ namespace ncore
         static void s_free_region_struct(allocator_t* a, region_t* region) { s_free_pointer(a, (void*)region); }
         static void s_free_array(allocator_t* a, void* array) { s_free_pointer(a, array); }
 
-        void s_push_active_region(allocator_t* a, region_t* region)
+        static void s_push_active_region(allocator_t* a, region_t* region)
         {
             u32& head        = a->m_active_o_region_per_region_index[region->m_region_cfg_index];
             region->m_o_next = head;
             head             = s_region_to_offset(a, region);
         }
 
-        region_t* s_pop_active_region(allocator_t* a, u8 region_config_index)
+        static region_t* s_pop_active_region(allocator_t* a, u8 region_config_index)
         {
             u32& head = a->m_active_o_region_per_region_index[region_config_index];
             if (head == 0xffffffffu)
                 return nullptr;
-            region_t* region = s_offset_to_region(a, head);
+            region_t* region = s_region_from_offset(a, head);
             head             = region->m_o_next;
             return region;
         }
 
-        region_t* s_create_region(allocator_t* a, u8 region_config_index)
+        static region_t* s_create_region(allocator_t* a, u8 region_config_index)
         {
             const region_config_t& config       = a->m_region_config_array[region_config_index];
             const u8               region_shift = config.m_region_size_shift;
@@ -520,12 +521,12 @@ namespace ncore
             return region;
         }
 
-        s32 s_pop_region_slot(allocator_t* a, region_t* region)
+        static s32 s_pop_region_slot(allocator_t* a, region_t* region)
         {
             if (region->m_free_list != 0xffffu)
             {
                 const u16 index     = region->m_free_list;
-                region->m_free_list = (u16)s_offset_to_array(a, region->m_o_array)[index];
+                region->m_free_list = (u16)s_array_from_offset(a, region->m_o_array)[index];
                 return index;
             }
             if (region->m_free_slot_index == region->m_capacity)
@@ -533,32 +534,32 @@ namespace ncore
             return region->m_free_slot_index++;
         }
 
-        void s_push_region_slot(allocator_t* a, region_t* region, u16 index)
+        static void s_push_region_slot(allocator_t* a, region_t* region, u16 index)
         {
-            s_offset_to_array(a, region->m_o_array)[index] = region->m_free_list;
+            s_array_from_offset(a, region->m_o_array)[index] = region->m_free_list;
             region->m_free_list                            = index;
         }
 
-        void s_push_not_full_chunk(allocator_t* a, chunk_t* chunk)
+        static void s_push_not_full_chunk(allocator_t* a, chunk_t* chunk)
         {
             u32& head       = a->m_not_full_o_chunks_per_bin_index[chunk->m_bin_index];
             chunk->m_o_next = head;
             head            = s_chunk_to_offset(a, chunk);
         }
 
-        chunk_t* s_pop_not_full_chunk(allocator_t* a, u8 bin_index)
+        static chunk_t* s_pop_not_full_chunk(allocator_t* a, u8 bin_index)
         {
             u32& head = a->m_not_full_o_chunks_per_bin_index[bin_index];
             if (head == 0xffffffffu)
                 return nullptr;
-            chunk_t* chunk = s_offset_to_chunk(a, head);
+            chunk_t* chunk = s_chunk_from_offset(a, head);
             head           = chunk->m_o_next;
             return chunk;
         }
 
         static void s_assign_region_slot(allocator_t* a, region_t* region, u16 index, u32 offset)
         {
-            u32* slots   = s_offset_to_array(a, region->m_o_array);
+            u32* slots   = s_array_from_offset(a, region->m_o_array);
             slots[index] = offset;
             if (++region->m_count == region->m_capacity)
                 s_pop_active_region(a, region->m_region_cfg_index);
@@ -570,7 +571,7 @@ namespace ncore
             return a->m_memory_base + ((u64)region->m_index << a->m_min_region_sizeshift) + ((u64)index << slot_shift);
         }
 
-        chunk_t* s_create_chunk(allocator_t* a, region_t* region, u8 bin_index)
+        static chunk_t* s_create_chunk(allocator_t* a, region_t* region, u8 bin_index)
         {
             chunk_t* chunk = s_allocate_chunk_struct(a);
             if (chunk == nullptr)
@@ -621,7 +622,7 @@ namespace ncore
             return chunk;
         }
 
-        block_t* s_create_block(allocator_t* a, region_t* region, u8 bin_index)
+        static block_t* s_create_block(allocator_t* a, region_t* region, u8 bin_index)
         {
             if (region->m_count == region->m_capacity)
                 return nullptr;
@@ -646,9 +647,9 @@ namespace ncore
             return block;
         }
 
-        bool s_free_block(allocator_t* a, block_t* block)
+        static bool s_free_block(allocator_t* a, block_t* block)
         {
-            region_t* region = s_offset_to_region(a, block->m_o_region);
+            region_t* region = s_region_from_offset(a, block->m_o_region);
             if (block->m_pages != 0)
             {
                 byte*        address = s_region_slot_address(a, region, block->m_index);
@@ -666,13 +667,13 @@ namespace ncore
             return true;
         }
 
-        void* s_allocate_chunk_item(allocator_t* a, chunk_t* chunk)
+        static void* s_allocate_chunk_item(allocator_t* a, chunk_t* chunk)
         {
             const u8  bin_index = chunk->m_bin_index;
             const u32 capacity  = chunk->m_item_capacity;
             ASSERT(chunk->m_item_count < capacity);
 
-            region_t* region        = s_offset_to_region(a, chunk->m_o_region);
+            region_t* region        = s_region_from_offset(a, chunk->m_o_region);
             byte*     chunk_address = s_region_slot_address(a, region, chunk->m_index);
             const u32 item_size     = chunk->m_item_size;
 
@@ -684,7 +685,7 @@ namespace ncore
             }
             else
             {
-                u64*      bin1      = (u64*)s_offset_to_array(a, chunk->m_o_bin1);
+                u64*      bin1      = (u64*)s_array_from_offset(a, chunk->m_o_bin1);
                 const s32 free_item = nbitvec12::find_free_and_remove(&chunk->m_bin0, bin1, capacity);
                 index               = (free_item >= 0) ? (u32)free_item : chunk->m_item_free_index++;
                 nbitvec12::tick_used_lazy(&chunk->m_bin0, bin1, capacity, index);
@@ -696,12 +697,12 @@ namespace ncore
             return chunk_address + (u64)index * item_size;
         }
 
-        void s_free_chunk_item(allocator_t* a, chunk_t* chunk, void* item)
+        static void s_free_chunk_item(allocator_t* a, chunk_t* chunk, void* item)
         {
             ASSERT(chunk->m_item_count > 0);
             const u32 capacity      = chunk->m_item_capacity;
             const u32 item_size     = chunk->m_item_size;
-            region_t* region        = s_offset_to_region(a, chunk->m_o_region);
+            region_t* region        = s_region_from_offset(a, chunk->m_o_region);
             byte*     chunk_address = s_region_slot_address(a, region, chunk->m_index);
             ASSERT((uint_t)item >= (uint_t)chunk_address);
             const u32 offset = (u32)((uint_t)item - (uint_t)chunk_address);
@@ -716,7 +717,7 @@ namespace ncore
             }
             else
             {
-                u64* bin1 = (u64*)s_offset_to_array(a, chunk->m_o_bin1);
+                u64* bin1 = (u64*)s_array_from_offset(a, chunk->m_o_bin1);
                 ASSERT(!nbitvec12::get(&chunk->m_bin0, bin1, capacity, index));
                 nbitvec12::set_free(&chunk->m_bin0, bin1, capacity, index);
             }
@@ -726,7 +727,7 @@ namespace ncore
             chunk->m_item_count -= 1;
         }
 
-        const bin_config_t* s_get_bin_config_for_size(const allocator_t* a, u32 alloc_size)
+        static const bin_config_t* s_get_bin_config_for_size(const allocator_t* a, u32 alloc_size)
         {
             if (alloc_size == 0 || alloc_size > ((u32)1 << c2GiB))
                 return nullptr;
@@ -769,6 +770,27 @@ namespace ncore
             //   -> Or if we have a cache we can add the chunk to the cache list.
             // - If the chunk was full before this deallocation, add it back to the active list
         }
+
+        namespace ntest
+        {
+            bool build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count) { return s_build_chunk_configs(configs, count, chunks, presence, chunk_count); }
+            bool build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count) { return s_build_region_configs(configs, count, regions, presence, region_count); }
+            const bin_config_t* get_bin_config_for_size(const allocator_t* a, u32 alloc_size) { return s_get_bin_config_for_size(a, alloc_size); }
+            region_t* create_region(allocator_t* a, u8 region_config_index) { return s_create_region(a, region_config_index); }
+            void push_active_region(allocator_t* a, region_t* region) { s_push_active_region(a, region); }
+            region_t* pop_active_region(allocator_t* a, u8 region_config_index) { return s_pop_active_region(a, region_config_index); }
+            s32 pop_region_slot(allocator_t* a, region_t* region) { return s_pop_region_slot(a, region); }
+            void push_region_slot(allocator_t* a, region_t* region, u16 index) { s_push_region_slot(a, region, index); }
+            void push_not_full_chunk(allocator_t* a, chunk_t* chunk) { s_push_not_full_chunk(a, chunk); }
+            chunk_t* pop_not_full_chunk(allocator_t* a, u8 bin_index) { return s_pop_not_full_chunk(a, bin_index); }
+            chunk_t* create_chunk(allocator_t* a, region_t* region, u8 bin_index) { return s_create_chunk(a, region, bin_index); }
+            block_t* create_block(allocator_t* a, region_t* region, u8 bin_index) { return s_create_block(a, region, bin_index); }
+            bool free_block(allocator_t* a, block_t* block) { return s_free_block(a, block); }
+            void* allocate_chunk_item(allocator_t* a, chunk_t* chunk) { return s_allocate_chunk_item(a, chunk); }
+            void free_chunk_item(allocator_t* a, chunk_t* chunk, void* item) { s_free_chunk_item(a, chunk, item); }
+            void* pool_allocate(arena_pool_t* arena) { return s_allocate(arena); }
+            void pool_free(arena_pool_t* arena, void* ptr) { s_free(arena, ptr); }
+        }  // namespace ntest
 
         void set_tag(allocator_t* a, void* ptr, u32 assoc) 
         { 
