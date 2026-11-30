@@ -60,7 +60,7 @@ namespace ncore
             u32 m_o_next;            // arena offset of the next active region
         };
 
-        struct chunk_t
+        struct chunk_t // 36 bytes
         {
             u8  m_bin_index;
             u16 m_index;

@@ -216,7 +216,6 @@ namespace ncore
             return true;
         }
 
-
         static inline void s_release_reservation(byte* base, u64 size)
         {
             if (base != nullptr && !v_alloc_release(base, (uint_t)size))
@@ -537,7 +536,7 @@ namespace ncore
         static void s_push_region_slot(allocator_t* a, region_t* region, u16 index)
         {
             s_array_from_offset(a, region->m_o_array)[index] = region->m_free_list;
-            region->m_free_list                            = index;
+            region->m_free_list                              = index;
         }
 
         static void s_push_not_full_chunk(allocator_t* a, chunk_t* chunk)
@@ -773,33 +772,33 @@ namespace ncore
 
         namespace ntest
         {
-            bool build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count) { return s_build_chunk_configs(configs, count, chunks, presence, chunk_count); }
-            bool build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count) { return s_build_region_configs(configs, count, regions, presence, region_count); }
+            bool                build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count) { return s_build_chunk_configs(configs, count, chunks, presence, chunk_count); }
+            bool                build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count) { return s_build_region_configs(configs, count, regions, presence, region_count); }
             const bin_config_t* get_bin_config_for_size(const allocator_t* a, u32 alloc_size) { return s_get_bin_config_for_size(a, alloc_size); }
-            region_t* create_region(allocator_t* a, u8 region_config_index) { return s_create_region(a, region_config_index); }
-            void push_active_region(allocator_t* a, region_t* region) { s_push_active_region(a, region); }
-            region_t* pop_active_region(allocator_t* a, u8 region_config_index) { return s_pop_active_region(a, region_config_index); }
-            s32 pop_region_slot(allocator_t* a, region_t* region) { return s_pop_region_slot(a, region); }
-            void push_region_slot(allocator_t* a, region_t* region, u16 index) { s_push_region_slot(a, region, index); }
-            void push_not_full_chunk(allocator_t* a, chunk_t* chunk) { s_push_not_full_chunk(a, chunk); }
-            chunk_t* pop_not_full_chunk(allocator_t* a, u8 bin_index) { return s_pop_not_full_chunk(a, bin_index); }
-            chunk_t* create_chunk(allocator_t* a, region_t* region, u8 bin_index) { return s_create_chunk(a, region, bin_index); }
-            block_t* create_block(allocator_t* a, region_t* region, u8 bin_index) { return s_create_block(a, region, bin_index); }
-            bool free_block(allocator_t* a, block_t* block) { return s_free_block(a, block); }
-            void* allocate_chunk_item(allocator_t* a, chunk_t* chunk) { return s_allocate_chunk_item(a, chunk); }
-            void free_chunk_item(allocator_t* a, chunk_t* chunk, void* item) { s_free_chunk_item(a, chunk, item); }
-            void* pool_allocate(arena_pool_t* arena) { return s_allocate(arena); }
-            void pool_free(arena_pool_t* arena, void* ptr) { s_free(arena, ptr); }
+            region_t*           create_region(allocator_t* a, u8 region_config_index) { return s_create_region(a, region_config_index); }
+            void                push_active_region(allocator_t* a, region_t* region) { s_push_active_region(a, region); }
+            region_t*           pop_active_region(allocator_t* a, u8 region_config_index) { return s_pop_active_region(a, region_config_index); }
+            s32                 pop_region_slot(allocator_t* a, region_t* region) { return s_pop_region_slot(a, region); }
+            void                push_region_slot(allocator_t* a, region_t* region, u16 index) { s_push_region_slot(a, region, index); }
+            void                push_not_full_chunk(allocator_t* a, chunk_t* chunk) { s_push_not_full_chunk(a, chunk); }
+            chunk_t*            pop_not_full_chunk(allocator_t* a, u8 bin_index) { return s_pop_not_full_chunk(a, bin_index); }
+            chunk_t*            create_chunk(allocator_t* a, region_t* region, u8 bin_index) { return s_create_chunk(a, region, bin_index); }
+            block_t*            create_block(allocator_t* a, region_t* region, u8 bin_index) { return s_create_block(a, region, bin_index); }
+            bool                free_block(allocator_t* a, block_t* block) { return s_free_block(a, block); }
+            void*               allocate_chunk_item(allocator_t* a, chunk_t* chunk) { return s_allocate_chunk_item(a, chunk); }
+            void                free_chunk_item(allocator_t* a, chunk_t* chunk, void* item) { s_free_chunk_item(a, chunk, item); }
+            void*               pool_allocate(arena_pool_t* arena) { return s_allocate(arena); }
+            void                pool_free(arena_pool_t* arena, void* ptr) { s_free(arena, ptr); }
         }  // namespace ntest
 
-        void set_tag(allocator_t* a, void* ptr, u32 assoc) 
-        { 
+        void set_tag(allocator_t* a, void* ptr, u32 assoc)
+        {
             // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
             // - Find the slot holding the item and determine its type from its metadata pool index
             // - Set the tag for the item in the chunk's metadata array or on the block structure if applicable
         }
 
-        u32  get_tag(allocator_t* a, void* ptr)
+        u32 get_tag(allocator_t* a, void* ptr)
         {
             // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
             // - Find the slot holding the item and determine its type from its metadata pool index
