@@ -49,6 +49,7 @@ namespace ncore
         CC_STATIC_ASSERT(sizeof(chunk_config_t) == 2);
         CC_STATIC_ASSERT(sizeof(region_config_t) == 2);
         CC_STATIC_ASSERT(sizeof(bin_config_t) == 8);
+        CC_STATIC_ASSERT(sizeof(arena_pool_t) == 32);
         CC_STATIC_ASSERT(sizeof(region_t) <= 24);
         CC_STATIC_ASSERT(sizeof(chunk_t) <= 65528);
         CC_STATIC_ASSERT(sizeof(block_t) <= 24);
@@ -130,44 +131,129 @@ namespace ncore
             }
         }
 
-        static void* s_allocate(arena_pool_t* arena)
+        static u16 s_arena_pool_allocation_size(u32 type)
         {
-            if (arena->m_free_list == 0xffffffff)
+            switch (type)
             {
-                const u64 used     = (u64)(arena->m_memory_cursor - arena->m_memory_base);
-                const u64 end      = used + arena->m_allocation_size;
-                const u64 reserved = (u64)arena->m_reserved_pages << arena->m_page_sizeshift;
-                if (end > reserved)
-                    return nullptr;
-
-                const u64 page_size      = (u64)1 << arena->m_page_sizeshift;
-                const u32 required_pages = (u32)((end + page_size - 1) >> arena->m_page_sizeshift);
-                if (required_pages > arena->m_committed_pages)
-                {
-                    byte*     commit_base = arena->m_memory_base + ((u64)arena->m_committed_pages << arena->m_page_sizeshift);
-                    const u64 commit_size = (u64)(required_pages - arena->m_committed_pages) << arena->m_page_sizeshift;
-                    if (!v_alloc_commit(commit_base, (uint_t)commit_size))
-                        return nullptr;
-                    arena->m_committed_pages = required_pages;
-                }
-
-                void* ptr = arena->m_memory_cursor;
-                arena->m_memory_cursor += arena->m_allocation_size;
-                return ptr;
-            }
-            else
-            {
-                void* ptr          = arena->m_memory_base + arena->m_free_list;
-                arena->m_free_list = *((u32*)ptr);
-                return ptr;
+                case cChunkArenaIndex: return (u16)s_align_up<u64>(sizeof(chunk_t), 8);
+                case cRegionArenaIndex: return (u16)s_align_up<u64>(sizeof(region_t), 4);
+                case cBlockArenaIndex: return (u16)s_align_up<u64>(sizeof(block_t), 4);
+                default: return (u16)((u32)1 << type);
             }
         }
 
-        static void s_free(arena_pool_t* arena, void* ptr)
+        static byte* s_arena_pool_memory_base(allocator_t* a, const arena_pool_t* arena) { return a->m_arena_memory_base + ((u64)arena->m_index << a->m_arena_size_sizeshift); }
+
+        static void s_arena_pool_push_available(allocator_t* a, u16 index)
         {
+            arena_pool_t& arena = a->m_arenas[index];
+            u16&          head  = a->m_active_arenas[arena.m_type];
+            arena.m_prev        = cArenaIndexNone;
+            arena.m_next        = head;
+            if (head != cArenaIndexNone)
+                a->m_arenas[head].m_prev = index;
+            head = index;
+        }
+
+        static void s_arena_pool_remove_available(allocator_t* a, u16 index)
+        {
+            arena_pool_t& arena = a->m_arenas[index];
+            if (arena.m_prev == cArenaIndexNone)
+                a->m_active_arenas[arena.m_type] = arena.m_next;
+            else
+                a->m_arenas[arena.m_prev].m_next = arena.m_next;
+            if (arena.m_next != cArenaIndexNone)
+                a->m_arenas[arena.m_next].m_prev = arena.m_prev;
+            arena.m_next = arena.m_prev = cArenaIndexNone;
+        }
+
+        static void* s_arena_pool_allocate(allocator_t* a, u32 type)
+        {
+            ASSERT(type < cArenaPoolCount);
+            u16        index     = a->m_active_arenas[type];
+            const bool activated = index == cArenaIndexNone;
+            if (activated)
+            {
+                index = a->m_free_arena;
+                if (index == cArenaIndexNone)
+                    return nullptr;
+                arena_pool_t& unused     = a->m_arenas[index];
+                a->m_free_arena          = unused.m_next;
+                unused.m_type            = (u8)type;
+                unused.m_allocation_size = s_arena_pool_allocation_size(type);
+                unused.m_capacity        = ((u32)1 << a->m_arena_size_sizeshift) / unused.m_allocation_size;
+                unused.m_count           = 0;
+                unused.m_free_list       = 0xffffffffu;
+                unused.m_cursor          = 0;
+                unused.m_next = unused.m_prev = cArenaIndexNone;
+            }
+
+            arena_pool_t* arena = &a->m_arenas[index];
+            byte*         base  = s_arena_pool_memory_base(a, arena);
+            void*         ptr;
+            if (arena->m_free_list == 0xffffffff)
+            {
+                const u64 end            = (u64)arena->m_cursor + arena->m_allocation_size;
+                const u64 page_size      = (u64)1 << a->m_page_sizeshift;
+                const u32 required_pages = (u32)((end + page_size - 1) >> a->m_page_sizeshift);
+                if (required_pages > arena->m_committed_pages)
+                {
+                    byte*     commit_base = base + ((u64)arena->m_committed_pages << a->m_page_sizeshift);
+                    const u64 commit_size = (u64)(required_pages - arena->m_committed_pages) << a->m_page_sizeshift;
+                    if (!v_alloc_commit(commit_base, (uint_t)commit_size))
+                    {
+                        if (activated)
+                        {
+                            arena->m_type   = 0xff;
+                            arena->m_next   = a->m_free_arena;
+                            a->m_free_arena = index;
+                        }
+                        return nullptr;
+                    }
+                    arena->m_committed_pages = required_pages;
+                }
+
+                ptr             = base + arena->m_cursor;
+                arena->m_cursor = (u32)end;
+            }
+            else
+            {
+                ptr                = base + arena->m_free_list;
+                arena->m_free_list = *((u32*)ptr);
+            }
+            ++arena->m_count;
+            if (activated && arena->m_count < arena->m_capacity)
+                s_arena_pool_push_available(a, index);
+            else if (!activated && arena->m_count == arena->m_capacity)
+                s_arena_pool_remove_available(a, index);
+            return ptr;
+        }
+
+        static void s_arena_pool_free(allocator_t* a, void* ptr)
+        {
+            ASSERT((uint_t)ptr >= (uint_t)a->m_arena_memory_base && (uint_t)ptr - (uint_t)a->m_arena_memory_base < a->m_arena_memory_size);
+            const u16     index = (u16)(((uint_t)ptr - (uint_t)a->m_arena_memory_base) >> a->m_arena_size_sizeshift);
+            arena_pool_t* arena = &a->m_arenas[index];
+            byte*         base  = s_arena_pool_memory_base(a, arena);
             ASSERT(((uint_t)ptr & 0x3) == 0);
+            ASSERT(arena->m_type < cArenaPoolCount && arena->m_count > 0);
+            ASSERT(((byte*)ptr - base) % arena->m_allocation_size == 0 && (byte*)ptr < base + arena->m_cursor);
+            const bool was_full = arena->m_count == arena->m_capacity;
+            --arena->m_count;
+            if (arena->m_count == 0)
+            {
+                if (!was_full)
+                    s_arena_pool_remove_available(a, index);
+                arena->m_type   = 0xff;
+                arena->m_next   = a->m_free_arena;
+                arena->m_prev   = cArenaIndexNone;
+                a->m_free_arena = index;
+                return;
+            }
             *((u32*)ptr)       = arena->m_free_list;
-            arena->m_free_list = (u32)((byte*)ptr - arena->m_memory_base);
+            arena->m_free_list = (u32)((byte*)ptr - base);
+            if (was_full)
+                s_arena_pool_push_available(a, index);
         }
 
         bool shutdown(allocator_t* a)
@@ -264,7 +350,7 @@ namespace ncore
             return true;
         }
 
-        allocator_t* create_allocator(u64 managed_size, u32 pool_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D)
+        allocator_t* create_allocator(u64 managed_size, u32 arena_size, u32 arena_region_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D)
         {
             if (minimum_size != 8 || alignment != 8 || !validate_alloc_configs(configs, count, D))
                 return nullptr;
@@ -272,16 +358,20 @@ namespace ncore
             const u32 page_size       = v_alloc_get_page_size();
             const u8  page_shift      = v_alloc_get_page_size_shift();
             const u64 min_region_size = (u64)1 << c16MiB;
-            const u64 pool_total      = (u64)pool_size * cArenaPoolCount;
-            if (managed_size < min_region_size || (managed_size & (min_region_size - 1)) != 0 || (u64)(uint_t)managed_size != managed_size || pool_size < 8192 || pool_size < page_size || (pool_size & (pool_size - 1)) != 0 || pool_total > 0xffffffffu ||
-                (u64)(uint_t)pool_total != pool_total)
+            const u64 pool_total      = arena_size;
+            if (managed_size < min_region_size || (managed_size & (min_region_size - 1)) != 0 || (u64)(uint_t)managed_size != managed_size || arena_region_size < 8192 || arena_region_size < page_size ||
+                arena_region_size < s_arena_pool_allocation_size(cChunkArenaIndex) || arena_region_size < s_arena_pool_allocation_size(cRegionArenaIndex) || arena_region_size < s_arena_pool_allocation_size(cBlockArenaIndex) ||
+                (arena_region_size & (arena_region_size - 1)) != 0 || arena_size < arena_region_size || (arena_size & (arena_region_size - 1)) != 0 || (u64)(uint_t)pool_total != pool_total)
                 return nullptr;
 
+            const u32 arena_count = arena_size / arena_region_size;
+            if (arena_count >= cArenaCountLimit)
+                return nullptr;
             const u64 lookup_count = managed_size >> c16MiB;
             if (lookup_count > 0xffffffffu / sizeof(u32))
                 return nullptr;
 
-            const u64 config_size = (cConfigReserveBytes + lookup_count * sizeof(u32) + page_size - 1) & ~((u64)page_size - 1);
+            const u64 config_size = (cConfigReserveBytes + (u64)arena_count * sizeof(arena_pool_t) + lookup_count * sizeof(u32) + page_size - 1) & ~((u64)page_size - 1);
             if (config_size > 0xffffffffu || (u64)(uint_t)config_size != config_size)
                 return nullptr;
 
@@ -309,6 +399,7 @@ namespace ncore
             chunk_config_t*  chunk_config_array  = s_cursor_advance<chunk_config_t>(cursor, cConfigSlots);
             region_config_t* region_config_array = s_cursor_advance<region_config_t>(cursor, cConfigSlots);
             bin_config_t*    bin_config_array    = s_cursor_advance<bin_config_t>(cursor, cConfigSlots);
+            arena_pool_t*    arenas              = s_cursor_advance<arena_pool_t>(cursor, arena_count);
             u8*              presence            = s_cursor_advance<u8>(cursor, cPresenceBytes);
             if (!s_cursor_commit(data_memory_base, cursor, committed, page_size))
                 return s_release_allocator_reservations(data_memory_base, config_size, arena_memory_base, pool_total, managed_memory_base, managed_size);
@@ -338,7 +429,11 @@ namespace ncore
             a->m_num_region_configs   = region_count;
             a->m_size_class_divisor   = (u8)D;
             a->m_min_region_sizeshift = c16MiB;
-            a->m_arena_size_sizeshift = math::ilog2(pool_size);
+            a->m_arena_size_sizeshift = math::ilog2(arena_region_size);
+            a->m_page_sizeshift       = page_shift;
+            a->m_arenas               = arenas;
+            a->m_num_arenas           = arena_count;
+            a->m_free_arena           = 0;
 
             cursor                                     = presence;
             a->m_not_full_o_chunks_per_bin_index       = s_cursor_advance<u32>(cursor, count);
@@ -374,45 +469,26 @@ namespace ncore
                 a->m_o_region_lookup_array[i] = 0xffffffffu;
 
             for (u32 i = 0; i < cArenaPoolCount; ++i)
+                a->m_active_arenas[i] = cArenaIndexNone;
+
+            for (u32 i = 0; i < arena_count; ++i)
             {
-                arena_pool_t& pool    = a->m_arenas[i];
-                pool.m_reserved       = 0;
-                pool.m_page_sizeshift = page_shift;
-
-                u32 alignment;
-                u16 allocation_size;
-                switch (i)
-                {
-                    case cChunkArenaIndex:
-                        allocation_size = sizeof(chunk_t);
-                        alignment       = 8;
-                        break;
-                    case cRegionArenaIndex:
-                        allocation_size = sizeof(region_t);
-                        alignment       = 4;
-                        break;
-                    case cBlockArenaIndex:
-                        allocation_size = sizeof(block_t);
-                        alignment       = 4;
-                        break;
-                    default:
-                        allocation_size = 1 << i;
-                        alignment       = 8;
-                        break;
-                }
-
-                pool.m_allocation_size = (u16)s_align_up<u64>(allocation_size, alignment);
+                arena_pool_t& pool     = a->m_arenas[i];
+                pool.m_type            = 0xff;
+                pool.m_allocation_size = 0;
                 pool.m_free_list       = 0xffffffffu;
                 pool.m_committed_pages = 0;
-                pool.m_reserved_pages  = pool_size >> page_shift;
-                pool.m_memory_base     = a->m_arena_memory_base + (u64)i * pool_size;
-                pool.m_memory_cursor   = pool.m_memory_base;
+                pool.m_count           = 0;
+                pool.m_capacity        = 0;
+                pool.m_index           = (u16)i;
+                pool.m_next            = i + 1 < arena_count ? (u16)(i + 1) : cArenaIndexNone;
+                pool.m_prev            = cArenaIndexNone;
+                pool.m_cursor          = 0;
             }
 
             return a;
         }
 
-        static inline u8        s_pointer_to_arena_index(allocator_t* a, void* ptr) { return (u8)(((byte*)ptr - a->m_arena_memory_base) >> a->m_arena_size_sizeshift); }
         static inline u32       s_region_to_offset(allocator_t* a, region_t* region) { return (u32)((byte*)region - a->m_arena_memory_base); }
         static inline region_t* s_region_from_offset(allocator_t* a, u32 offset) { return (region_t*)(a->m_arena_memory_base + offset); }
         static inline u32       s_chunk_to_offset(allocator_t* a, chunk_t* chunk) { return (u32)((byte*)chunk - a->m_arena_memory_base); }
@@ -422,9 +498,9 @@ namespace ncore
         static inline u32       s_array_to_offset(allocator_t* a, void* array) { return (u32)((byte*)array - a->m_arena_memory_base); }
         static inline u32*      s_array_from_offset(allocator_t* a, u32 offset) { return (u32*)(a->m_arena_memory_base + offset); }
 
-        static chunk_t*  s_allocate_chunk_struct(allocator_t* a) { return (chunk_t*)s_allocate(&a->m_arenas[cChunkArenaIndex]); }
-        static block_t*  s_allocate_block_struct(allocator_t* a) { return (block_t*)s_allocate(&a->m_arenas[cBlockArenaIndex]); }
-        static region_t* s_allocate_region_struct(allocator_t* a) { return (region_t*)s_allocate(&a->m_arenas[cRegionArenaIndex]); }
+        static chunk_t*  s_allocate_chunk_struct(allocator_t* a) { return (chunk_t*)s_arena_pool_allocate(a, cChunkArenaIndex); }
+        static block_t*  s_allocate_block_struct(allocator_t* a) { return (block_t*)s_arena_pool_allocate(a, cBlockArenaIndex); }
+        static region_t* s_allocate_region_struct(allocator_t* a) { return (region_t*)s_arena_pool_allocate(a, cRegionArenaIndex); }
 
         static void* s_allocate_array(allocator_t* a, u32 size)
         {
@@ -435,29 +511,23 @@ namespace ncore
                 case 1:
                 case 2:
                 case 4:
-                case 8: return s_allocate(&a->m_arenas[cArrayArenaIndex]);
-                case 16: return s_allocate(&a->m_arenas[cArrayArenaIndex + 1]);
-                case 32: return s_allocate(&a->m_arenas[cArrayArenaIndex + 2]);
-                case 64: return s_allocate(&a->m_arenas[cArrayArenaIndex + 3]);
-                case 128: return s_allocate(&a->m_arenas[cArrayArenaIndex + 4]);
-                case 256: return s_allocate(&a->m_arenas[cArrayArenaIndex + 5]);
-                case 512: return s_allocate(&a->m_arenas[cArrayArenaIndex + 6]);
-                case 1024: return s_allocate(&a->m_arenas[cArrayArenaIndex + 7]);
-                case 2048: return s_allocate(&a->m_arenas[cArrayArenaIndex + 8]);
-                case 4096: return s_allocate(&a->m_arenas[cArrayArenaIndex + 9]);
-                case 8192: return s_allocate(&a->m_arenas[cArrayArenaIndex + 10]);
+                case 8: return s_arena_pool_allocate(a, cArrayArenaIndex);
+                case 16: return s_arena_pool_allocate(a, cArrayArenaIndex + 1);
+                case 32: return s_arena_pool_allocate(a, cArrayArenaIndex + 2);
+                case 64: return s_arena_pool_allocate(a, cArrayArenaIndex + 3);
+                case 128: return s_arena_pool_allocate(a, cArrayArenaIndex + 4);
+                case 256: return s_arena_pool_allocate(a, cArrayArenaIndex + 5);
+                case 512: return s_arena_pool_allocate(a, cArrayArenaIndex + 6);
+                case 1024: return s_arena_pool_allocate(a, cArrayArenaIndex + 7);
+                case 2048: return s_arena_pool_allocate(a, cArrayArenaIndex + 8);
+                case 4096: return s_arena_pool_allocate(a, cArrayArenaIndex + 9);
+                case 8192: return s_arena_pool_allocate(a, cArrayArenaIndex + 10);
                 default: ASSERT(size <= 8192); break;
             }
             return nullptr;
         }
 
-        static void s_free_pointer(allocator_t* a, void* ptr)
-        {
-            ASSERT(ptr >= a->m_arena_memory_base && ptr < (a->m_arena_memory_base + a->m_arena_memory_size));
-            const u8 arena_index = s_pointer_to_arena_index(a, ptr);
-            ASSERT(arena_index < cArenaPoolCount);
-            s_free(&a->m_arenas[arena_index], ptr);
-        }
+        static void s_free_pointer(allocator_t* a, void* ptr) { s_arena_pool_free(a, ptr); }
         static void s_free_chunk_struct(allocator_t* a, chunk_t* chunk) { s_free_pointer(a, (void*)chunk); }
         static void s_free_block_struct(allocator_t* a, block_t* block) { s_free_pointer(a, (void*)block); }
         static void s_free_region_struct(allocator_t* a, region_t* region) { s_free_pointer(a, (void*)region); }
@@ -652,7 +722,7 @@ namespace ncore
             if (block->m_pages != 0)
             {
                 byte*        address = s_region_slot_address(a, region, block->m_index);
-                const uint_t size    = (uint_t)block->m_pages << a->m_arenas[0].m_page_sizeshift;
+                const uint_t size    = (uint_t)block->m_pages << a->m_page_sizeshift;
                 if (!v_alloc_decommit(address, size))
                     return false;
             }
@@ -760,7 +830,7 @@ namespace ncore
         void deallocate(allocator_t* a, void* item)
         {
             // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
-            // - Find the slot holding item and determine its type from its metadata pool index
+            // - Find the slot holding item and determine its type from its arena descriptor
             // - Mark the item as free within the chunk, for a block we can add the element of the
             //   region block array to a list and free the block structure.
             // - If the chunk is now empty, release the bitvec array and tags array to the appropriate array free list.
@@ -787,8 +857,8 @@ namespace ncore
             bool                free_block(allocator_t* a, block_t* block) { return s_free_block(a, block); }
             void*               allocate_chunk_item(allocator_t* a, chunk_t* chunk) { return s_allocate_chunk_item(a, chunk); }
             void                free_chunk_item(allocator_t* a, chunk_t* chunk, void* item) { s_free_chunk_item(a, chunk, item); }
-            void*               pool_allocate(arena_pool_t* arena) { return s_allocate(arena); }
-            void                pool_free(arena_pool_t* arena, void* ptr) { s_free(arena, ptr); }
+            void*               arena_pool_allocate(allocator_t* a, u32 type) { return s_arena_pool_allocate(a, type); }
+            void                arena_pool_free(allocator_t* a, void* ptr) { s_arena_pool_free(a, ptr); }
         }  // namespace ntest
 
         void set_tag(allocator_t* a, void* ptr, u32 assoc)

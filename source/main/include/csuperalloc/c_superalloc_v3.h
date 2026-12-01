@@ -35,19 +35,7 @@ namespace ncore
             u32 m_item_size;         // Size of each item
         };
 
-        struct arena_pool_t
-        {
-            u8    m_reserved;
-            u8    m_page_sizeshift;
-            u16   m_allocation_size;
-            u32   m_free_list;
-            u32   m_committed_pages;
-            u32   m_reserved_pages;
-            byte* m_memory_base;
-            byte* m_memory_cursor;
-        };
-
-        struct region_t // 24 bytes
+        struct region_t  // 24 bytes
         {
             u8  m_region_cfg_index;  //
             u16 m_reserved0;         //
@@ -60,7 +48,7 @@ namespace ncore
             u32 m_o_next;            // arena offset of the next active region
         };
 
-        struct chunk_t // 36 bytes
+        struct chunk_t  // 36 bytes
         {
             u8  m_bin_index;
             u16 m_index;
@@ -75,7 +63,7 @@ namespace ncore
             u32 m_o_next;
         };
 
-        struct block_t // 20 bytes
+        struct block_t  // 20 bytes
         {
             u8  m_bin_index;
             u16 m_index;
@@ -85,13 +73,35 @@ namespace ncore
             u32 m_o_next;
         };
 
-        enum
+        enum arena_pool_type_t
         {
             cChunkArenaIndex  = 0,
             cRegionArenaIndex = 1,
             cBlockArenaIndex  = 2,
             cArrayArenaIndex  = 3,
             cArenaPoolCount   = cArrayArenaIndex + 11
+        };
+
+        enum
+        {
+            cArenaIndexNone  = 0xffff,
+            cArenaCountLimit = 16384
+        };
+
+        struct arena_pool_t
+        {
+            u32 m_free_list;
+            u32 m_count;
+            u32 m_capacity;
+            u32 m_cursor;
+            u32 m_reserved0;
+            u16 m_committed_pages;
+            u16 m_allocation_size;
+            u16 m_index;
+            u16 m_next;
+            u16 m_prev;
+            u8  m_type;
+            u8  m_reserved1;
         };
 
         struct allocator_t
@@ -104,11 +114,12 @@ namespace ncore
             u16              m_num_bin_configs;
             u16              m_num_chunk_configs;
             u16              m_num_region_configs;
-            u8               m_size_class_divisor;  // D, either 2 or 4
-            bin_config_t*    m_bin_config_array;    // Ordered by zero-based allocation size class.
+            bin_config_t*    m_bin_config_array;  // Ordered by zero-based allocation size class.
             chunk_config_t*  m_chunk_config_array;
             region_config_t* m_region_config_array;
 
+            u8   m_size_class_divisor;  // D, either 2 or 4
+            u8   m_page_sizeshift;
             s8   m_min_region_sizeshift;
             s8   m_arena_size_sizeshift;
             u32* m_o_region_lookup_array;
@@ -117,9 +128,12 @@ namespace ncore
             u64   m_memory_size;
             u32   m_next_region_index;
 
-            byte*        m_arena_memory_base;
-            u64          m_arena_memory_size;
-            arena_pool_t m_arenas[cArenaPoolCount];
+            byte*         m_arena_memory_base;
+            u64           m_arena_memory_size;
+            arena_pool_t* m_arenas;
+            u32           m_num_arenas;
+            u16           m_free_arena;
+            u16           m_active_arenas[cArenaPoolCount];
 
             byte* m_config_memory_base;
             u64   m_config_memory_size;
@@ -135,24 +149,25 @@ namespace ncore
         // its selected chunk.
         bool validate_alloc_configs(const alloc_config_t* configs, u32 count, u32 D);
 
-        // managed_size must be a nonzero multiple of 16 MiB; pool_size must be a
-        // power of two, at least 8192 and one system page. D must be 2, 4 or 8;
+        // managed_size must be a nonzero multiple of 16 MiB. arena_region_size must
+        // be a power of two, at least 8192 and one system page; arena_size must be
+        // a nonzero multiple of it, fit in 32-bit offsets, and contain fewer than
+        // 16384 arena regions. D must be 2 or 4;
         // minimum_size and alignment must both be 8.
         // Configs can be checked separately with validate_alloc_configs.
         // Creation can still fail for invalid size/pool arguments or memory
         // reservation/commit failures.
-        allocator_t* create_allocator(u64 managed_size, u32 pool_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
+        allocator_t* create_allocator(u64 managed_size, u32 arena_size, u32 arena_region_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
 
         // A successful shutdown invalidates the allocator pointer. If shutdown fails,
         // the allocator remains valid only for retrying shutdown.
         bool shutdown(allocator_t* allocator);
 
         void* allocate(allocator_t* a, u32 size);
-        void deallocate(allocator_t* a, void* item);
+        void  deallocate(allocator_t* a, void* item);
 
-        void set_tag(allocator_t* a, void* ptr, u32 assoc) ;
+        void set_tag(allocator_t* a, void* ptr, u32 assoc);
         u32  get_tag(allocator_t* a, void* ptr);
-
 
         namespace ntest
         {
@@ -184,8 +199,8 @@ namespace ncore
             // item must be a live allocation belonging to chunk.
             void free_chunk_item(allocator_t* allocator, chunk_t* chunk, void* item);
 
-            void* pool_allocate(arena_pool_t* arena);
-            void  pool_free(arena_pool_t* arena, void* ptr);
+            void* arena_pool_allocate(allocator_t* allocator, u32 type);
+            void  arena_pool_free(allocator_t* allocator, void* ptr);
         }  // namespace ntest
     }  // namespace nsuperallocv3
 }  // namespace ncore
