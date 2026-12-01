@@ -1451,7 +1451,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     return;
                 }
                 arena_pool_t& pool = pool_for(a, items[i]);
-                CHECK_TRUE(items[i] == pool_base(a, pool) + (i % 4) * 8192);
+                CHECK_TRUE(items[i] == pool_base(a, pool) + (i & 3) * 8192);
                 items[i][0] = (byte)i;
                 items[i][8191] = (byte)i;
                 CHECK_EQUAL((u32)(((i % 4 + 1) * 8192 + page_size - 1) / page_size), pool.m_committed_pages);

@@ -118,7 +118,7 @@ namespace ncore
             chunk_config_t*  m_chunk_config_array;
             region_config_t* m_region_config_array;
 
-            u8   m_size_class_divisor;  // D, either 2 or 4
+            u8   m_size_class_divisor;  // D, either 2, 4 or 8
             u8   m_page_sizeshift;
             s8   m_min_region_sizeshift;
             s8   m_arena_size_sizeshift;
@@ -152,7 +152,7 @@ namespace ncore
         // managed_size must be a nonzero multiple of 16 MiB. arena_region_size must
         // be a power of two, at least 8192 and one system page; arena_size must be
         // a nonzero multiple of it, fit in 32-bit offsets, and contain fewer than
-        // 16384 arena regions. D must be 2 or 4;
+        // 16384 arena regions. D must be 2, 4 or 8;
         // minimum_size and alignment must both be 8.
         // Configs can be checked separately with validate_alloc_configs.
         // Creation can still fail for invalid size/pool arguments or memory
