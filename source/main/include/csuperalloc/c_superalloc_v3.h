@@ -35,20 +35,28 @@ namespace ncore
             u32 m_item_size;         // Size of each item
         };
 
-        struct region_t  // 24 bytes
+        struct region_t
         {
-            u8  m_region_cfg_index;  //
-            u16 m_reserved0;         //
-            u16 m_count;             //
-            u16 m_capacity;          //
-            u16 m_free_slot_index;   // index of the first never-used slot
-            u16 m_free_list;         // 0xffff when empty
-            u32 m_index;             // index in the 16 MiB region lookup table
-            u32 m_o_array;           // arena offset of the slot array
-            u32 m_o_next;            // arena offset of the next active region
+            u8  m_region_cfg_index;
+            u16 m_count;                               // Occupied chunk/block slots, including cached objects.
+            u16 m_capacity;                            // Number of chunk/block slots in the region.
+            u16 m_free_slot_index;                     // index of the first never-used slot
+            u16 m_free_list;                           // 0xffff when empty
+            u32 m_index;                               // index in the 16 MiB region lookup table
+            u32 m_o_array;                             // arena offset of the slot array
+            u32 m_o_next;                              // arena offset of the next active region
+            u32 m_live_allocations;                    // Live user allocations currently served by the region.
+            u32 m_allocations_since_maintenance;       // Saturating interval allocation counter.
+            u32 m_last_maintenance_allocations;        // Allocation count from the most recent maintenance interval.
+            u32 m_cache_reuse_hits_since_maintenance;  // Cache reuse hits in the current interval.
+            u32 m_last_maintenance_cache_reuse_hits;   // Cache reuse hits from the most recent interval.
+            u32 m_cached_bytes;                        // Committed managed-memory bytes retained by local caches.
+            u32 m_cache_budget_bytes;                  // Current share of the allocator's global cache budget.
+            u32 m_o_cached_chunks;                     // Arena offset of the local empty-chunk cache head.
+            u32 m_o_cached_blocks;                     // Arena offset of the local empty-block cache head.
         };
 
-        struct chunk_t  // 36 bytes
+        struct chunk_t  // 40 bytes
         {
             u8  m_bin_index;
             u16 m_index;
@@ -61,6 +69,7 @@ namespace ncore
             u32 m_o_tags;
             u32 m_o_region;
             u32 m_o_next;
+            u32 m_o_prev;
         };
 
         struct block_t  // 20 bytes
@@ -106,10 +115,9 @@ namespace ncore
 
         struct allocator_t
         {
-            u32* m_not_full_o_chunks_per_bin_index;        // Active chunks, indexed by zero-based allocation size class.
-            u32* m_cached_empty_o_chunks_per_chunk_index;  // Empty/Cached chunks, indexed by zero-based chunk configuration index.
-            u32* m_active_o_region_per_region_index;       // Active regions, indexed by zero-based region configuration index.
-            u32* m_unused_o_region_per_region_index;       // Unused regions, indexed by zero-based region configuration index.
+            u32* m_not_full_o_chunks_per_bin_index;   // Active chunks, indexed by zero-based allocation size class.
+            u32* m_active_o_region_per_region_index;  // Active regions, indexed by zero-based region configuration index.
+            u32* m_unused_o_region_per_region_index;  // Unused regions, indexed by zero-based region configuration index.
 
             u16              m_num_bin_configs;
             u16              m_num_chunk_configs;
@@ -132,6 +140,8 @@ namespace ncore
             u64           m_arena_memory_size;
             arena_pool_t* m_arenas;
             u32           m_num_arenas;
+            u32           m_cached_bytes;        // Total committed managed-memory bytes retained by region caches.
+            u32           m_cache_budget_bytes;  // Global cache ceiling set by maintain.
             u16           m_free_arena;
             u16           m_active_arenas[cArenaPoolCount];
 
@@ -163,6 +173,12 @@ namespace ncore
         // A successful shutdown invalidates the allocator pointer. If shutdown fails,
         // the allocator remains valid only for retrying shutdown.
         bool shutdown(allocator_t* allocator);
+
+        // Runs cache maintenance, updates each region's cached-byte allowance
+        // according to allocations since the previous pass, and prunes to the
+        // global byte budget. The previous interval is retained in each region's
+        // m_last_maintenance_* fields. Returns false if virtual memory decommit fails.
+        bool maintain(allocator_t* allocator, u32 cached_byte_budget);
 
         void* allocate(allocator_t* a, u32 size);
         void  deallocate(allocator_t* a, void* item);
@@ -199,6 +215,7 @@ namespace ncore
             void* allocate_chunk_item(allocator_t* allocator, chunk_t* chunk);
             // item must be a live allocation belonging to chunk.
             void free_chunk_item(allocator_t* allocator, chunk_t* chunk, void* item);
+            bool maintain(allocator_t* allocator, u32 cached_byte_budget);
 
             // Resolve a pointer within a mapped chunk or committed block; only one output is set.
             bool get_chunk_or_block_from_pointer(allocator_t* allocator, const void* ptr, chunk_t*& chunk, block_t*& block);
