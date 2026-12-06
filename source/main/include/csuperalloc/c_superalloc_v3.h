@@ -150,7 +150,8 @@ namespace ncore
         bool validate_alloc_configs(const alloc_config_t* configs, u32 count, u32 D);
 
         // managed_size must be a nonzero multiple of 16 MiB. arena_region_size must
-        // be a power of two, at least 8192 and one system page; arena_size must be
+        // be a power of two, between 8192 and 64 MiB, at least one system page, and
+        // its system page count must fit in u16; arena_size must be
         // a nonzero multiple of it, fit in 32-bit offsets, and contain fewer than
         // 16384 arena regions. D must be 2, 4 or 8;
         // minimum_size and alignment must both be 8.
@@ -198,6 +199,9 @@ namespace ncore
             void* allocate_chunk_item(allocator_t* allocator, chunk_t* chunk);
             // item must be a live allocation belonging to chunk.
             void free_chunk_item(allocator_t* allocator, chunk_t* chunk, void* item);
+
+            // Resolve a pointer within a mapped chunk or committed block; only one output is set.
+            bool get_chunk_or_block_from_pointer(allocator_t* allocator, const void* ptr, chunk_t*& chunk, block_t*& block);
 
             void* arena_pool_allocate(allocator_t* allocator, u32 type);
             void  arena_pool_free(allocator_t* allocator, void* ptr);

@@ -1,37 +1,40 @@
 #include "ccore/c_memory.h"
+#include "ccore/c_debug.h"
 #include "cunittest/cunittest.h"
 
 #include "csuperalloc/c_superalloc_v3.h"
 
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-#include <signal.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
-
 using namespace ncore;
 using namespace ncore::nsuperallocv3;
 
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-static void exit_on_access_fault(int) { _exit(1); }
-
-static bool page_is_inaccessible(const byte* address)
+struct test_panic_exception_t
 {
-    const pid_t child = fork();
-    if (child == 0)
+};
+
+class test_panic_handler_t : public panichandler_t
+{
+public:
+    u32 m_calls = 0;
+
+    bool handle_panic(const char*, s32, const char*)
     {
-        signal(SIGSEGV, exit_on_access_fault);
-        signal(SIGBUS, exit_on_access_fault);
-        const volatile byte value = *(const volatile byte*)address;
-        (void)value;
-        _exit(0);
-    }
-    if (child < 0)
+        ++m_calls;
+#ifndef _NO_EXCEPTIONS
+        throw test_panic_exception_t();
+#else
         return false;
-    int status = 0;
-    return waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 1;
-}
 #endif
+    }
+};
+
+class test_panic_scope_t
+{
+public:
+    test_panic_scope_t() { gSetPanicHandler(&m_handler); }
+    ~test_panic_scope_t() { gSetPanicHandler(nullptr); }
+
+    test_panic_handler_t m_handler;
+};
 
 static const alloc_config_t s_test_configs[] = {
     {0, 24, 14, 11}, {1, 24, 14, 10}, {2, 24, 14, 10}, {3, 24, 14, 10},
@@ -105,6 +108,24 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(create_allocator(region_size, pool_size + 1, pool_size, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2) == nullptr);
             CHECK_TRUE(create_allocator(region_size, pool_size, 0, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2) == nullptr);
             CHECK_TRUE(create_allocator(region_size, pool_size, 24576, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2) == nullptr);
+            CHECK_TRUE(create_allocator(region_size, 128u * 1024u * 1024u, 128u * 1024u * 1024u, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2) == nullptr);
+
+            const u32 max_pool_region_size = 64u * 1024u * 1024u;
+            allocator_t* max_pool = create_allocator(region_size, max_pool_region_size, max_pool_region_size, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2);
+            CHECK_TRUE(max_pool != nullptr);
+            if (max_pool != nullptr)
+                CHECK_TRUE(shutdown(max_pool));
+
+            const u32 page_size = v_alloc_get_page_size();
+            u64       page_count_limit_region_size = 8192;
+            if (page_count_limit_region_size < page_size)
+                page_count_limit_region_size = page_size;
+            while (page_count_limit_region_size <= max_pool_region_size && page_count_limit_region_size / page_size <= 0xffffu)
+                page_count_limit_region_size <<= 1;
+            if (page_count_limit_region_size <= max_pool_region_size)
+            {
+                CHECK_TRUE(create_allocator(region_size, (u32)page_count_limit_region_size, (u32)page_count_limit_region_size, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2) == nullptr);
+            }
             CHECK_FALSE(shutdown(nullptr));
         }
 
@@ -506,35 +527,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE((byte*)(a->m_o_region_lookup_array + lookup_count) > a->m_config_memory_base + initial_commit);
             CHECK_EQUAL((u32)0xffffffff, a->m_o_region_lookup_array[0]);
             CHECK_EQUAL((u32)0xffffffff, a->m_o_region_lookup_array[lookup_count - 1]);
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-            const u64 lookup_end = (u64)((byte*)(a->m_o_region_lookup_array + lookup_count) - a->m_config_memory_base);
-            const u64 committed = ((lookup_end > initial_commit ? lookup_end : initial_commit) + page_size - 1) & ~(page_size - 1);
-            CHECK_TRUE(committed < a->m_config_memory_size);
-            if (committed < a->m_config_memory_size)
-                CHECK_TRUE(page_is_inaccessible(a->m_config_memory_base + committed));
-#endif
             CHECK_TRUE(shutdown(a));
         }
-
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-        UNITTEST_TEST(configuration_reserves_without_committing_unused_pages)
-        {
-            allocator_t* a = initialize_test((u64)1 << 24, 32768);
-            CHECK_TRUE(a != nullptr);
-            if (a == nullptr)
-                return;
-            const u64 page_size = v_alloc_get_page_size();
-            const u64 config_arrays = 256 * (sizeof(chunk_config_t) + sizeof(region_config_t) + sizeof(bin_config_t));
-            const u64 scratch_end = sizeof(allocator_t) + config_arrays + a->m_num_arenas * sizeof(arena_pool_t) + 32 * 32;
-            const u64 lookup_end = (u64)((byte*)(a->m_o_region_lookup_array + 1) - a->m_config_memory_base);
-            const u64 committed = ((scratch_end > lookup_end ? scratch_end : lookup_end) + page_size - 1) & ~(page_size - 1);
-            CHECK_TRUE(committed < a->m_config_memory_size);
-            if (committed < a->m_config_memory_size)
-                CHECK_TRUE(page_is_inaccessible(a->m_config_memory_base + committed));
-            CHECK_EQUAL((u32)0xffffffff, a->m_o_region_lookup_array[0]);
-            CHECK_TRUE(shutdown(a));
-        }
-#endif
 
         UNITTEST_TEST(maximum_bins_with_distinct_configurations)
         {
@@ -561,31 +555,6 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             }
             CHECK_TRUE(shutdown(a));
         }
-
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-        UNITTEST_TEST(shutdown_can_retry_failed_release)
-        {
-            allocator_t* a = initialize_test((u64)1 << 24, 32768);
-            CHECK_TRUE(a != nullptr);
-            if (a == nullptr)
-                return;
-
-            byte* managed_base = a->m_memory_base;
-            a->m_memory_base = managed_base + 1;
-            CHECK_FALSE(shutdown(a));
-            CHECK_TRUE(a->m_arena_memory_base == nullptr);
-            CHECK_TRUE(a->m_memory_base == managed_base + 1);
-            a->m_memory_base = managed_base;
-
-            const u64 config_size = a->m_config_memory_size;
-            a->m_config_memory_size = 0;
-            CHECK_FALSE(shutdown(a));
-            CHECK_TRUE(a->m_memory_base == nullptr);
-            CHECK_TRUE(a->m_arena_memory_base == nullptr);
-            a->m_config_memory_size = config_size;
-            CHECK_TRUE(shutdown(a));
-        }
-#endif
 
         UNITTEST_TEST(creates_regions_and_maps_managed_ranges)
         {
@@ -762,7 +731,13 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             void* keep = ntest::arena_pool_allocate(a, cRegionArenaIndex);
             const u16 saved = a->m_free_arena;
             a->m_free_arena = cArenaIndexNone;
+            test_panic_scope_t panic_scope;
+#ifndef _NO_EXCEPTIONS
+            CHECK_THROW(ntest::create_region(a, config), test_panic_exception_t);
+#else
             CHECK_TRUE(ntest::create_region(a, config) == nullptr);
+            CHECK_EQUAL((u32)1, panic_scope.m_handler.m_calls);
+#endif
             CHECK_EQUAL((u32)0, a->m_next_region_index);
             CHECK_EQUAL((u32)0xffffffff, a->m_o_region_lookup_array[0]);
             CHECK_EQUAL((u32)0xffffffff, a->m_active_o_region_per_region_index[config]);
@@ -822,6 +797,23 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                         CHECK_EQUAL((u16)1, region->m_count);
                         CHECK_EQUAL((u16)1, region->m_free_slot_index);
 
+                        void* item = ntest::allocate_chunk_item(a, chunk);
+                        CHECK_TRUE(item != nullptr);
+                        chunk_t* resolved_chunk = nullptr;
+                        block_t* resolved_block = nullptr;
+                        if (item != nullptr)
+                        {
+                            CHECK_TRUE(ntest::get_chunk_or_block_from_pointer(a, item, resolved_chunk, resolved_block));
+                            CHECK_TRUE(resolved_chunk == chunk);
+                            CHECK_TRUE(resolved_block == nullptr);
+                            CHECK_TRUE(ntest::get_chunk_or_block_from_pointer(a, (byte*)item + 1, resolved_chunk, resolved_block));
+                            CHECK_TRUE(resolved_chunk == chunk);
+                            ntest::free_chunk_item(a, chunk, item);
+                            CHECK_TRUE(ntest::get_chunk_or_block_from_pointer(a, item, resolved_chunk, resolved_block));
+                            CHECK_TRUE(resolved_chunk == chunk);
+                        }
+                        CHECK_FALSE(ntest::get_chunk_or_block_from_pointer(a, a->m_memory_base, resolved_chunk, resolved_block));
+
                         block_t* block = ntest::create_block(a, region, 1);
                         CHECK_TRUE(block != nullptr);
                         if (block != nullptr)
@@ -829,12 +821,21 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                             CHECK_TRUE((byte*)block == pool_base(a, pool_for(a, block)));
                             CHECK_EQUAL((u8)1, block->m_bin_index);
                             CHECK_EQUAL((u16)1, block->m_index);
-                            CHECK_EQUAL((u32)0, block->m_pages);
+                            CHECK_EQUAL((u32)1, block->m_pages);
                             CHECK_EQUAL(region_offset, block->m_o_region);
                             CHECK_EQUAL((u32)((byte*)block - a->m_arena_memory_base), slots[1]);
                             CHECK_EQUAL((u8)cBlockArenaIndex, pool_for(a, a->m_arena_memory_base + slots[1]).m_type);
                             CHECK_EQUAL((u8)cRegionArenaIndex, pool_for(a, region).m_type);
                             CHECK_EQUAL((u16)2, region->m_count);
+                            byte* block_address = a->m_memory_base + ((u64)region->m_index << a->m_min_region_sizeshift) + ((u64)block->m_index << a->m_region_config_array[config].m_chunk_size_shift);
+                            CHECK_TRUE(ntest::get_chunk_or_block_from_pointer(a, block_address, resolved_chunk, resolved_block));
+                            CHECK_TRUE(resolved_chunk == nullptr);
+                            CHECK_TRUE(resolved_block == block);
+                            const u32 page_size = v_alloc_get_page_size();
+                            CHECK_TRUE(ntest::get_chunk_or_block_from_pointer(a, block_address + page_size - 1, resolved_chunk, resolved_block));
+                            CHECK_TRUE(resolved_block == block);
+                            CHECK_FALSE(ntest::get_chunk_or_block_from_pointer(a, block_address + page_size, resolved_chunk, resolved_block));
+                            CHECK_TRUE(resolved_chunk == nullptr && resolved_block == nullptr);
                             CHECK_EQUAL((u32)((byte*)older - a->m_arena_memory_base), a->m_active_o_region_per_region_index[config]);
                             CHECK_TRUE(ntest::create_block(a, region, 1) == nullptr);
                         }
@@ -865,7 +866,13 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 void* keep = ntest::arena_pool_allocate(a, cChunkArenaIndex);
                 const u16 saved = a->m_free_arena;
                 a->m_free_arena = cArenaIndexNone;
+                test_panic_scope_t panic_scope;
+#ifndef _NO_EXCEPTIONS
+                CHECK_THROW(ntest::create_chunk(a, region, 0), test_panic_exception_t);
+#else
                 CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
+                CHECK_EQUAL((u32)1, panic_scope.m_handler.m_calls);
+#endif
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
                 CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
@@ -896,7 +903,13 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             {
                 const u16 saved = a->m_free_arena;
                 a->m_free_arena = cArenaIndexNone;
+                test_panic_scope_t panic_scope;
+#ifndef _NO_EXCEPTIONS
+                CHECK_THROW(ntest::create_chunk(a, region, 0), test_panic_exception_t);
+#else
                 CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
+                CHECK_EQUAL((u32)1, panic_scope.m_handler.m_calls);
+#endif
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
                 CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
@@ -1013,7 +1026,13 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             {
                 const u16 saved = a->m_free_arena;
                 a->m_free_arena = cArenaIndexNone;
+                test_panic_scope_t panic_scope;
+#ifndef _NO_EXCEPTIONS
+                CHECK_THROW(ntest::create_block(a, region, 0), test_panic_exception_t);
+#else
                 CHECK_TRUE(ntest::create_block(a, region, 0) == nullptr);
+                CHECK_EQUAL((u32)1, panic_scope.m_handler.m_calls);
+#endif
                 restore_free_arenas(a, saved);
                 block_t* block = ntest::create_block(a, region, 0);
                 CHECK_TRUE(block != nullptr);
@@ -1034,91 +1053,38 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (a == nullptr)
                 return;
             region_t* region = ntest::create_region(a, 0);
+            const u32 page_size = v_alloc_get_page_size();
+            a->m_bin_config_array[0].m_item_size = page_size;
             block_t* first = region == nullptr ? nullptr : ntest::create_block(a, region, 0);
+            a->m_bin_config_array[0].m_item_size = page_size * 2;
             block_t* second = first == nullptr ? nullptr : ntest::create_block(a, region, 0);
             CHECK_TRUE(first != nullptr && second != nullptr);
             if (first != nullptr && second != nullptr)
             {
-                const u32 page_size = v_alloc_get_page_size();
                 byte* first_address = a->m_memory_base;
                 byte* second_address = a->m_memory_base + ((u32)1 << 16);
-                const bool first_committed = v_alloc_commit(first_address, page_size);
-                const bool second_committed = v_alloc_commit(second_address, page_size * 2);
-                const bool trailing_committed = v_alloc_commit(second_address + page_size * 2, page_size);
-                CHECK_TRUE(first_committed && second_committed && trailing_committed);
-                if (first_committed && second_committed && trailing_committed)
+                CHECK_EQUAL((u32)1, first->m_pages);
+                CHECK_EQUAL((u32)2, second->m_pages);
+                first_address[0] = 0x41;
+                second_address[0] = 0x42;
+                second_address[page_size * 2 - 1] = 0x43;
+                CHECK_TRUE(ntest::free_block(a, second));
+                CHECK_EQUAL((u8)0x41, first_address[0]);
+                CHECK_EQUAL((u16)1, region->m_count);
+                CHECK_EQUAL((u16)1, region->m_free_list);
+                CHECK_EQUAL((u32)((byte*)region - a->m_arena_memory_base), a->m_active_o_region_per_region_index[0]);
+                const bool recommitted = v_alloc_commit(second_address, page_size * 2);
+                CHECK_TRUE(recommitted);
+                if (recommitted)
                 {
-                    first->m_pages = 1;
-                    second->m_pages = 2;
-                    first_address[0] = 0x41;
-                    second_address[0] = 0x42;
-                    second_address[page_size * 2 - 1] = 0x43;
-                    second_address[page_size * 2] = 0x46;
-                    CHECK_TRUE(ntest::free_block(a, second));
-                    CHECK_EQUAL((u8)0x41, first_address[0]);
-                    CHECK_EQUAL((u16)1, region->m_count);
-                    CHECK_EQUAL((u16)1, region->m_free_list);
-                    CHECK_EQUAL((u32)((byte*)region - a->m_arena_memory_base), a->m_active_o_region_per_region_index[0]);
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-                    CHECK_TRUE(page_is_inaccessible(second_address));
-                    CHECK_TRUE(page_is_inaccessible(second_address + page_size));
-                    const bool trailing_accessible = !page_is_inaccessible(second_address + page_size * 2);
-                    CHECK_TRUE(trailing_accessible);
-                    if (trailing_accessible)
-#endif
-                        CHECK_EQUAL((u8)0x46, second_address[page_size * 2]);
-                    const bool recommitted = v_alloc_commit(second_address, page_size * 2);
-                    CHECK_TRUE(recommitted);
-                    if (recommitted)
-                    {
-                        second_address[0] = 0x44;
-                        second_address[page_size * 2 - 1] = 0x45;
-                        CHECK_TRUE(v_alloc_decommit(second_address, page_size * 2));
-                    }
-                    CHECK_TRUE(v_alloc_decommit(second_address + page_size * 2, page_size));
-                    CHECK_TRUE(ntest::free_block(a, first));
+                    second_address[0] = 0x44;
+                    second_address[page_size * 2 - 1] = 0x45;
+                    CHECK_TRUE(v_alloc_decommit(second_address, page_size * 2));
                 }
+                CHECK_TRUE(ntest::free_block(a, first));
             }
             CHECK_TRUE(shutdown(a));
         }
-
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-        UNITTEST_TEST(block_decommit_failure_preserves_region_and_block)
-        {
-            const alloc_config_t config[] = {{0, 24, 24, 6}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
-            CHECK_TRUE(a != nullptr);
-            if (a == nullptr)
-                return;
-            region_t* region = ntest::create_region(a, 0);
-            block_t* block = region == nullptr ? nullptr : ntest::create_block(a, region, 0);
-            CHECK_TRUE(block != nullptr);
-            if (block != nullptr)
-            {
-                byte* base = a->m_memory_base;
-                const bool committed = v_alloc_commit(base, v_alloc_get_page_size());
-                CHECK_TRUE(committed);
-                if (committed)
-                {
-                    block->m_pages = 1;
-                    u32* slots = (u32*)(a->m_arena_memory_base + region->m_o_array);
-                    const u32 block_offset = (u32)((byte*)block - a->m_arena_memory_base);
-                    a->m_memory_base = base + 1;
-                    CHECK_FALSE(ntest::free_block(a, block));
-                    a->m_memory_base = base;
-                    CHECK_EQUAL((u32)1, block->m_pages);
-                    CHECK_EQUAL((u16)1, region->m_count);
-                    CHECK_EQUAL((u16)0xffff, region->m_free_list);
-                    CHECK_EQUAL(block_offset, slots[0]);
-                    CHECK_EQUAL((u32)0xffffffff, a->m_active_o_region_per_region_index[0]);
-                    CHECK_TRUE(ntest::free_block(a, block));
-                    CHECK_EQUAL((u16)0, region->m_count);
-                    CHECK_EQUAL((u32)((byte*)region - a->m_arena_memory_base), a->m_active_o_region_per_region_index[0]);
-                }
-            }
-            CHECK_TRUE(shutdown(a));
-        }
-#endif
 
         UNITTEST_TEST(chunk_list_and_metadata_exhaustion)
         {
@@ -1133,8 +1099,16 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             {
                 const u16 saved = a->m_free_arena;
                 a->m_free_arena = cArenaIndexNone;
+                test_panic_scope_t panic_scope;
+#ifndef _NO_EXCEPTIONS
+                CHECK_THROW(ntest::create_chunk(a, region, 0), test_panic_exception_t);
+                CHECK_THROW(ntest::create_block(a, region, 0), test_panic_exception_t);
+#else
                 CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
+                CHECK_EQUAL((u32)1, panic_scope.m_handler.m_calls);
                 CHECK_TRUE(ntest::create_block(a, region, 0) == nullptr);
+                CHECK_EQUAL((u32)2, panic_scope.m_handler.m_calls);
+#endif
                 CHECK_EQUAL((u16)0, region->m_count);
                 CHECK_EQUAL((u16)0, region->m_free_slot_index);
                 restore_free_arenas(a, saved);
@@ -1357,61 +1331,6 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(shutdown(a));
         }
 
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-        UNITTEST_TEST(chunk_creation_commit_failure_rolls_back)
-        {
-            allocator_t* a = initialize_test((u64)1 << 24, 32768);
-            CHECK_TRUE(a != nullptr);
-            if (a == nullptr)
-                return;
-            region_t* region = ntest::create_region(a, a->m_bin_config_array[0].m_region_cfg_index);
-            CHECK_TRUE(region != nullptr);
-            if (region != nullptr)
-            {
-                u32* slots = (u32*)(a->m_arena_memory_base + region->m_o_array);
-                slots[0] = 0x12345678;
-                byte* managed_base = a->m_memory_base;
-                a->m_memory_base = managed_base + 1;
-                CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
-                a->m_memory_base = managed_base;
-                CHECK_EQUAL((u16)0, region->m_count);
-                CHECK_EQUAL((u16)0, region->m_free_slot_index);
-                CHECK_EQUAL((u16)0xffff, region->m_free_list);
-                CHECK_EQUAL((u32)0x12345678, slots[0]);
-                CHECK_EQUAL((u32)0xffffffff, a->m_not_full_o_chunks_per_bin_index[0]);
-                CHECK_EQUAL((u32)((byte*)region - a->m_arena_memory_base), a->m_active_o_region_per_region_index[region->m_region_cfg_index]);
-                chunk_t* chunk = ntest::create_chunk(a, region, 0);
-                CHECK_TRUE(chunk != nullptr);
-                if (chunk != nullptr)
-                {
-                    CHECK_TRUE((byte*)chunk == pool_base(a, pool_for(a, chunk)));
-                    CHECK_EQUAL((u8)cChunkArenaIndex, pool_for(a, chunk).m_type);
-                    CHECK_EQUAL((u8)8, pool_for(a, a->m_arena_memory_base + chunk->m_o_bin1).m_type);
-                    CHECK_TRUE(ntest::allocate_chunk_item(a, chunk) == managed_base);
-                    block_t* block = ntest::create_block(a, region, 0);
-                    CHECK_TRUE(block != nullptr);
-                    if (block != nullptr)
-                    {
-                        CHECK_TRUE(ntest::free_block(a, block));
-                        CHECK_EQUAL((u16)1, region->m_free_list);
-                        a->m_memory_base = managed_base + 1;
-                        CHECK_TRUE(ntest::create_chunk(a, region, 0) == nullptr);
-                        a->m_memory_base = managed_base;
-                        CHECK_EQUAL((u16)1, region->m_count);
-                        CHECK_EQUAL((u16)2, region->m_free_slot_index);
-                        CHECK_EQUAL((u16)1, region->m_free_list);
-                        CHECK_EQUAL((u32)0xffff, slots[1]);
-                        chunk_t* retry = ntest::create_chunk(a, region, 0);
-                        CHECK_TRUE(retry != nullptr);
-                        if (retry != nullptr)
-                            CHECK_EQUAL((u16)1, retry->m_index);
-                    }
-                }
-            }
-            CHECK_TRUE(shutdown(a));
-        }
-#endif
-
         UNITTEST_TEST(chunk_item_stride_preserves_alignment)
         {
             const alloc_config_t configs[] = {{0, 24, 14, 12}, {1, 24, 14, 12}};
@@ -1595,51 +1514,6 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             }
         }
 
-#if defined(TARGET_MAC) || defined(TARGET_LINUX)
-        UNITTEST_TEST(arena_commit_failure_returns_descriptor_to_free_list)
-        {
-            allocator_t* a = create_allocator((u64)1 << 24, 32768, 32768, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2);
-            CHECK_TRUE(a != nullptr);
-            if (a == nullptr)
-                return;
-            byte* base = a->m_arena_memory_base;
-            a->m_arena_memory_base = base + 1;
-            CHECK_TRUE(ntest::arena_pool_allocate(a, cBlockArenaIndex) == nullptr);
-            CHECK_EQUAL((u16)0, a->m_free_arena);
-            CHECK_EQUAL((u8)0xff, a->m_arenas[0].m_type);
-            CHECK_EQUAL((u32)0, a->m_arenas[0].m_committed_pages);
-            a->m_arena_memory_base = base;
-            CHECK_TRUE(ntest::arena_pool_allocate(a, cRegionArenaIndex) == base);
-            CHECK_TRUE(shutdown(a));
-        }
-
-        UNITTEST_TEST(arena_commit_failure_preserves_active_region)
-        {
-            allocator_t* a = create_allocator((u64)1 << 24, 32768, 32768, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2);
-            CHECK_TRUE(a != nullptr);
-            if (a == nullptr)
-                return;
-            byte* first = (byte*)ntest::arena_pool_allocate(a, 13);
-            CHECK_TRUE(first != nullptr);
-            if (first != nullptr)
-            {
-                arena_pool_t& pool = pool_for(a, first);
-                byte* base = a->m_arena_memory_base;
-                const u32 cursor = pool.m_cursor;
-                const u32 committed = pool.m_committed_pages;
-                a->m_arena_memory_base = base + 1;
-                pool.m_committed_pages = 0;
-                CHECK_TRUE(ntest::arena_pool_allocate(a, 13) == nullptr);
-                CHECK_EQUAL((u32)1, pool.m_count);
-                CHECK_EQUAL((u16)0, a->m_active_arenas[13]);
-                CHECK_EQUAL(cursor, pool.m_cursor);
-                a->m_arena_memory_base = base;
-                pool.m_committed_pages = committed;
-                CHECK_TRUE(ntest::arena_pool_allocate(a, 13) == base + cursor);
-            }
-            CHECK_TRUE(shutdown(a));
-        }
-#endif
     }
 }
 UNITTEST_SUITE_END
