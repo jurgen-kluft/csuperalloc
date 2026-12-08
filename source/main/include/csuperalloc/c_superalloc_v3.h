@@ -37,58 +37,112 @@ namespace ncore
 
         struct region_t
         {
-            u8  m_region_cfg_index;
-            u16 m_count;                               // Occupied chunk/block slots, including cached objects.
-            u16 m_capacity;                            // Number of chunk/block slots in the region.
-            u16 m_free_slot_index;                     // index of the first never-used slot
-            u16 m_free_list;                           // 0xffff when empty
-            u32 m_index;                               // index in the 16 MiB region lookup table
-            u32 m_o_array;                             // arena offset of the slot array
-            u32 m_o_next;                              // arena offset of the next active region
-            u32 m_live_allocations;                    // Live user allocations currently served by the region.
-            u32 m_allocations_since_maintenance;       // Saturating interval allocation counter.
-            u32 m_last_maintenance_allocations;        // Allocation count from the most recent maintenance interval.
-            u32 m_cache_reuse_hits_since_maintenance;  // Cache reuse hits in the current interval.
-            u32 m_last_maintenance_cache_reuse_hits;   // Cache reuse hits from the most recent interval.
-            u32 m_cached_bytes;                        // Committed managed-memory bytes retained by local caches.
-            u32 m_cache_budget_bytes;                  // Current share of the allocator's global cache budget.
-            u32 m_o_cached_chunks;                     // Arena offset of the local empty-chunk cache head.
-            u32 m_o_cached_blocks;                     // Arena offset of the local empty-block cache head.
+            u16 m_count;            // Occupied chunk/block slots, including cached objects.
+            u16 m_capacity;         // Number of chunk/block slots in the region.
+            u16 m_free_slot_index;  // index of the first never-used slot
+            u16 m_free_list;        // 0xffff when empty
+            u32 m_o_array;          // arena offset of the slot array
+            u32 m_o_node;           // Arena offset of the region's list node.
         };
 
-        struct chunk_t  // 40 bytes
+        struct chunk_t  // 32 bytes
         {
-            u8  m_bin_index;
-            u16 m_index;
-            u32 m_o_bin1;
             u64 m_bin0;
+            u32 m_o_bin1;
+            u32 m_o_tags;
+            u32 m_o_region;
+            u32 m_o_node;
             u16 m_item_free_index;
             u16 m_item_capacity;
             u16 m_item_count;
             u16 m_item_size;
-            u32 m_o_tags;
-            u32 m_o_region;
-            u32 m_o_next;
-            u32 m_o_prev;
         };
 
-        struct block_t  // 20 bytes
+        struct block_t  // 16 bytes
         {
-            u8  m_bin_index;
-            u16 m_index;
             u32 m_pages;
             u32 m_o_region;
             u32 m_tag;
+            u32 m_o_node;
+        };
+
+        struct bin_stats_t
+        {
+            u32 m_chunk_allocations_since_maintenance;
+            u32 m_chunk_allocations_last_maintenance;
+            u32 m_chunk_cache_reuse_hits_since_maintenance;
+            u32 m_chunk_cache_reuse_hits_last_maintenance;
+            u32 m_block_allocations_since_maintenance;
+            u32 m_block_allocations_last_maintenance;
+            u32 m_block_cache_reuse_hits_since_maintenance;
+            u32 m_block_cache_reuse_hits_last_maintenance;
+        };
+
+        struct cache_class_stats_t
+        {
+            u32 m_cached_bytes;
+            u32 m_cache_budget_bytes;
+        };
+
+        enum node_object_kind_t
+        {
+            cNodeObjectChunk = 0,
+            cNodeObjectBlock = 1,
+            cNodeObjectRegion = 2,
+        };
+
+        struct chunk_info_t
+        {
+            u8  m_bin_index;
+            u8  m_object_kind;
+            u16 m_slot_index;
+        };
+
+        struct block_info_t
+        {
+            u8  m_bin_index;
+            u8  m_object_kind;
+            u16 m_slot_index;
+        };
+
+        struct region_info_t
+        {
+            u8  m_region_cfg_index;
+            u8  m_object_kind;
+            u16 m_lookup_index;
+        };
+
+        struct node_t
+        {
             u32 m_o_next;
+            u32 m_o_prev;
+            u32 m_o_object;
+            union
+            {
+                chunk_info_t m_chunk;
+                block_info_t m_block;
+                region_info_t m_region;
+            };
         };
 
         enum arena_pool_type_t
         {
-            cChunkArenaIndex  = 0,
-            cRegionArenaIndex = 1,
-            cBlockArenaIndex  = 2,
-            cArrayArenaIndex  = 3,
-            cArenaPoolCount   = cArrayArenaIndex + 11
+            cChunkArenaIndex       = 0,
+            cRegionArenaIndex      = 1,
+            cBlockArenaIndex       = 2,
+            cNodeArenaIndex        = 3,
+            cArrayArena8B          = 4,
+            cArrayArena16B         = 5,
+            cArrayArena32B         = 6,
+            cArrayArena64B         = 7,
+            cArrayArena128B        = 8,
+            cArrayArena256B        = 9,
+            cArrayArena512B        = 10,
+            cArrayArena1024B       = 11,
+            cArrayArena2048B       = 12,
+            cArrayArena4096B       = 13,
+            cArrayArena8192B       = 14,
+            cArenaPoolCount        = cArrayArena8192B + 1
         };
 
         enum
@@ -115,9 +169,15 @@ namespace ncore
 
         struct allocator_t
         {
-            u32* m_not_full_o_chunks_per_bin_index;   // Active chunks, indexed by zero-based allocation size class.
-            u32* m_active_o_region_per_region_index;  // Active regions, indexed by zero-based region configuration index.
-            u32* m_unused_o_region_per_region_index;  // Unused regions, indexed by zero-based region configuration index.
+            u32* m_active_o_chunks_per_bin_index;           // Active chunks, indexed by zero-based allocation size class.
+            u32* m_active_o_region_per_region_index;        // Active regions, indexed by zero-based region configuration index.
+            u32* m_unused_o_region_per_region_index;        // Unused regions, indexed by zero-based region configuration index.
+            u32* m_empty_o_chunks_per_chunk_config_index;   // Pending empty chunks, indexed by chunk configuration.
+            u32* m_cached_o_chunks_per_chunk_config_index;  // Budgeted empty chunks, indexed by chunk configuration.
+            u32* m_cached_o_blocks_per_bin_index;           // Empty blocks, indexed by allocation size class.
+            bin_stats_t* m_bin_stats;                       // Allocation and reuse activity, indexed by allocation size class.
+            cache_class_stats_t* m_chunk_cache_stats;       // Cache usage and allowance, indexed by chunk configuration.
+            cache_class_stats_t* m_block_cache_stats;       // Cache usage and allowance, indexed by allocation size class.
 
             u16              m_num_bin_configs;
             u16              m_num_chunk_configs;
@@ -140,7 +200,7 @@ namespace ncore
             u64           m_arena_memory_size;
             arena_pool_t* m_arenas;
             u32           m_num_arenas;
-            u32           m_cached_bytes;        // Total committed managed-memory bytes retained by region caches.
+            u32           m_cached_bytes;        // Total committed managed-memory bytes retained by global caches.
             u32           m_cache_budget_bytes;  // Global cache ceiling set by maintain.
             u16           m_free_arena;
             u16           m_active_arenas[cArenaPoolCount];
@@ -159,11 +219,11 @@ namespace ncore
         // its selected chunk.
         bool validate_alloc_configs(const alloc_config_t* configs, u32 count, u32 D);
 
-        // managed_size must be a nonzero multiple of 16 MiB. arena_region_size must
-        // be a power of two, between 8192 and 64 MiB, at least one system page, and
-        // its system page count must fit in u16; arena_size must be
-        // a nonzero multiple of it, fit in 32-bit offsets, and contain fewer than
-        // 16384 arena regions. D must be 2, 4 or 8;
+        // managed_size must be a nonzero multiple of 16 MiB, no greater than 1 TiB.
+        // arena_region_size must be a power of two, between 8192 and 64 MiB, at
+        // least one system page, and its system page count must fit in u16.
+        // arena_size must be a nonzero multiple of it, fit in 32-bit offsets, and
+        // contain fewer than 16384 arena regions. D must be 2, 4 or 8;
         // minimum_size and alignment must both be 8.
         // Configs can be checked separately with validate_alloc_configs.
         // Creation can still fail for invalid size/pool arguments or memory
@@ -174,10 +234,9 @@ namespace ncore
         // the allocator remains valid only for retrying shutdown.
         bool shutdown(allocator_t* allocator);
 
-        // Runs cache maintenance, updates each region's cached-byte allowance
-        // according to allocations since the previous pass, and prunes to the
-        // global byte budget. The previous interval is retained in each region's
-        // m_last_maintenance_* fields. Returns false if virtual memory decommit fails.
+        // Runs cache maintenance, distributes the global cache-byte budget by
+        // bin activity (aggregated by chunk configuration for chunks), and prunes
+        // cached objects. Returns false if virtual memory decommit fails.
         bool maintain(allocator_t* allocator, u32 cached_byte_budget);
 
         void* allocate(allocator_t* a, u32 size);
@@ -192,7 +251,7 @@ namespace ncore
             bool                build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count);
             const bin_config_t* get_bin_config_for_size(const allocator_t* allocator, u32 alloc_size);
             // allocator and region_config_index must identify a valid configuration.
-            region_t* create_region(allocator_t* allocator, u8 region_config_index);
+            region_t*       create_region(allocator_t* allocator, u8 region_config_index);
             // Push requires a region with capacity not already on a list; pop returns nullptr if empty.
             void      push_active_region(allocator_t* allocator, region_t* region);
             region_t* pop_active_region(allocator_t* allocator, u8 region_config_index);
@@ -200,18 +259,19 @@ namespace ncore
             // Pop returns -1 when no virgin or recycled slot remains.
             s32  pop_region_slot(allocator_t* allocator, region_t* region);
             void push_region_slot(allocator_t* allocator, region_t* region, u16 index);
-            // Push requires a not-full chunk not already on a list; pop returns nullptr if empty.
-            void     push_not_full_chunk(allocator_t* allocator, chunk_t* chunk);
-            chunk_t* pop_not_full_chunk(allocator_t* allocator, u8 bin_index);
-            // region must be the active-list head for the bin's region configuration
-            // and have an available slot. Chunk item size must not exceed 65535;
-            // larger items must use blocks.
+            // Push requires an active chunk not already on a list; pop returns nullptr if empty.
+            void     push_active_chunk(allocator_t* allocator, chunk_t* chunk);
+            chunk_t* pop_active_chunk(allocator_t* allocator, u8 bin_index);
+            // If no compatible cached chunk exists, region must be the active-list
+            // head for the bin's region configuration and have an available slot.
+            // Chunk item size must not exceed 65535; larger items must use blocks.
             // Chunk creation commits the whole chunk before publishing it.
             chunk_t* create_chunk(allocator_t* allocator, region_t* region, u8 bin_index);
+            // A compatible cached block may be returned from a different region.
             block_t* create_block(allocator_t* allocator, region_t* region, u8 bin_index);
             // block must be live. On decommit failure, its metadata remains allocated.
             bool free_block(allocator_t* allocator, block_t* block);
-            // chunk must be the not-full-list head for its allocation bin.
+            // chunk must be the active-list head for its allocation bin.
             void* allocate_chunk_item(allocator_t* allocator, chunk_t* chunk);
             // item must be a live allocation belonging to chunk.
             void free_chunk_item(allocator_t* allocator, chunk_t* chunk, void* item);

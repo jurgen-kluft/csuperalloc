@@ -9,21 +9,21 @@ Decide the contract for null, invalid and already-freed pointers.
 
 Choose the chunk/block boundary, commit block pages and roll back on failure.
 
-## Empty chunks and regions
+## Empty chunks and cache policy
 
-Regions are not reclaimed. Once maintenance clears an empty region's caches, it remains mapped and allocated with no occupied chunk or block slots.
+Regions are not reclaimed. An empty region remains mapped and allocated, and its cached chunks or blocks are governed by their cache classes rather than the region's live-allocation count.
 
-Empty chunks and blocks are retained in region-local caches when the current per-region allowance and global cached-byte limit permit it; otherwise their committed pages and metadata are released. Cache tuning and pruning run in a separate maintenance pass, not in `allocate` or `deallocate`. When a region has no live allocations, maintenance clears its cached objects.
+Empty chunks and blocks are retained in global class-indexed caches when their class allowance and the global cached-byte limit permit it; otherwise their committed pages and metadata are released. Chunk cache classes are chunk configurations, while block cache classes are allocation bins. Cache lookup and list updates are O(1). Cache tuning and pruning run in a separate maintenance pass, not in `allocate` or `deallocate`.
 
-Use simple, inspectable per-region interval statistics rather than wall-clock age or a smoothed score:
+Use simple, inspectable per-bin interval statistics rather than wall-clock age or a smoothed score:
 
-- Track the number of allocations served by the region since the previous maintenance pass. This is the activity measure used to distribute the global cache-byte budget proportionally across regions.
-- Track current live-allocation count and cached bytes so maintenance can detect empty regions and enforce each region's share.
-- Track cache-reuse hits separately as a diagnostic counter; do not add them to allocation activity, since a cache hit is already an allocation.
-- At maintenance, retain a snapshot of the just-finished interval for inspection, use its allocation counts to calculate quotas and prune, then reset only the interval counters. Live-allocation and cached-byte counts are current-state statistics and are not reset.
-- If no region had allocation activity in the interval, prune all cached objects. Otherwise, a region with no activity receives no cache budget; a region with no live allocations is always emptied regardless of its interval activity.
+- Track chunk and block allocations separately per bin. This activity distributes the global cache-byte budget across chunk-configuration and block-bin cache classes; chunk-configuration activity aggregates all bins using that configuration.
+- Track cache bytes and allowances per cache class, not per region.
+- Track cache-reuse hits separately as diagnostic counters; do not add them to allocation activity, since a cache hit is already an allocation.
+- At maintenance, retain a snapshot of the just-finished interval for inspection, use its allocation counts to calculate class allowances and prune, then reset only the interval counters.
+- If no bin had allocation activity in the interval, prune all cached objects. Empty regions do not receive special cache clearing; retention is determined only by class activity and the global budget.
 
-Region-local cache lists, interval statistics and the explicit maintenance API are implemented and tested through the internal chunk/block operations. Top-level `allocate` and `deallocate` remain unfinished; wire those public paths to the region-cache lookup/reuse operations when implementing them.
+Global class-indexed cache lists, per-bin interval statistics, and the explicit maintenance API are implemented and tested through the internal chunk/block operations. Top-level `allocate` and `deallocate` remain unfinished; wire those public paths to the O(1) cache lookup/reuse operations when implementing them.
 
 
 ## Tags
