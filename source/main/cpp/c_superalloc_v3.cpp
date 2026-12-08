@@ -671,6 +671,7 @@ namespace ncore
 
         static region_t* s_region_create(allocator_t* a, u8 region_config_index)
         {
+            ASSERT(region_config_index < a->m_num_region_configs);
             const region_config_t& config       = a->m_region_config_array[region_config_index];
             const u8               region_shift = config.m_region_size_shift;
             const u8               chunk_shift  = config.m_chunk_size_shift;
@@ -766,16 +767,18 @@ namespace ncore
 
         static void s_region_push_slot(allocator_t* a, region_t* region, u16 index)
         {
-            s_array_from_offset(a, region->m_o_array)[index] = region->m_free_list;
-            region->m_free_list                              = index;
+            u32* slot_array     = s_array_from_offset(a, region->m_o_array);
+            slot_array[index]   = region->m_free_list;
+            region->m_free_list = index;
         }
 
         static s32 s_region_pop_slot(allocator_t* a, region_t* region)
         {
             if (region->m_free_list != 0xffffu)
             {
-                const u16 index     = region->m_free_list;
-                region->m_free_list = (u16)s_array_from_offset(a, region->m_o_array)[index];
+                const u16  index      = region->m_free_list;
+                const u32* slot_array = s_array_from_offset(a, region->m_o_array);
+                region->m_free_list   = (u16)slot_array[index];
                 return index;
             }
             if (region->m_free_slot_index == region->m_capacity)
@@ -815,11 +818,8 @@ namespace ncore
         }
 
         static void s_record_chunk_allocation(allocator_t* a, u8 bin_index) { s_increment_counter(a->m_bin_stats_array[bin_index].m_chunk_allocations_since_maintenance); }
-
         static void s_record_block_allocation(allocator_t* a, u8 bin_index) { s_increment_counter(a->m_bin_stats_array[bin_index].m_block_allocations_since_maintenance); }
-
         static void s_record_chunk_cache_reuse(allocator_t* a, u8 bin_index) { s_increment_counter(a->m_bin_stats_array[bin_index].m_chunk_cache_reuse_hits_since_maintenance); }
-
         static void s_record_block_cache_reuse(allocator_t* a, u8 bin_index) { s_increment_counter(a->m_bin_stats_array[bin_index].m_block_cache_reuse_hits_since_maintenance); }
 
         static u32 s_chunk_cache_size(const allocator_t* a, u8 chunk_config_index) { return (u32)1 << a->m_chunk_config_array[chunk_config_index].m_chunk_size_shift; }
@@ -938,6 +938,8 @@ namespace ncore
                 return chunk;
             }
 
+            ASSERT(region->m_count < region->m_capacity);
+            ASSERT(region->m_free_list != 0xffffu || region->m_free_slot_index < region->m_capacity);
             chunk = s_allocate_chunk_struct(a);
             if (chunk == nullptr)
             {
@@ -969,15 +971,7 @@ namespace ncore
 
             const bool recycled   = region->m_free_list != 0xffffu;
             const s32  slot_index = s_region_pop_slot(a, region);
-            if (slot_index < 0)
-            {
-                if (bin1 != nullptr)
-                    s_free_array(a, bin1);
-                s_free_node(a, node);
-                s_free_chunk_struct(a, chunk);
-                ASSERT(slot_index >= 0);
-                return nullptr;
-            }
+            ASSERT(slot_index >= 0);
             const u8 slot_shift = a->m_region_config_array[s_region_info(a, region).m_region_cfg_index].m_chunk_size_shift;
             if (!v_alloc_commit(s_region_slot_address(a, region, (u16)slot_index), (uint_t)1 << slot_shift))
             {
@@ -1022,8 +1016,8 @@ namespace ncore
                 return block;
             }
 
-            if (region->m_count == region->m_capacity)
-                return nullptr;
+            ASSERT(region->m_count < region->m_capacity);
+            ASSERT(region->m_free_list != 0xffffu || region->m_free_slot_index < region->m_capacity);
 
             const bin_config_t& bin         = a->m_bin_config_array[bin_index];
             const u64           page_size   = (u64)1 << a->m_page_sizeshift;
@@ -1047,13 +1041,7 @@ namespace ncore
             }
             const bool recycled   = region->m_free_list != 0xffffu;
             const s32  slot_index = s_region_pop_slot(a, region);
-            if (slot_index < 0)
-            {
-                s_free_node(a, node);
-                s_free_block_struct(a, block);
-                ASSERT(slot_index >= 0);
-                return nullptr;
-            }
+            ASSERT(slot_index >= 0);
 
             byte* address = s_region_slot_address(a, region, (u16)slot_index);
             if (!v_alloc_commit(address, (uint_t)commit_size))
@@ -1219,7 +1207,7 @@ namespace ncore
                 stats.m_chunk_cache_reuse_hits_since_maintenance = 0;
                 stats.m_block_allocations_since_maintenance      = 0;
                 stats.m_block_cache_reuse_hits_since_maintenance = 0;
-                const u8 chunk_config_index = a->m_bin_config_array[bin_index].m_chunk_cfg_index;
+                const u8 chunk_config_index                      = a->m_bin_config_array[bin_index].m_chunk_cfg_index;
                 a->m_chunk_activity_per_chunk_config[chunk_config_index] += stats.m_chunk_allocations_last_maintenance;
                 total_activity += (u64)stats.m_chunk_allocations_last_maintenance + stats.m_block_allocations_last_maintenance;
             }
@@ -1232,7 +1220,7 @@ namespace ncore
             a->m_cache_budget_bytes = cached_byte_budget;
             for (u32 chunk_config_index = 0; chunk_config_index < a->m_num_chunk_configs; ++chunk_config_index)
             {
-                const u64 activity = a->m_chunk_activity_per_chunk_config[chunk_config_index];
+                const u64 activity                                                              = a->m_chunk_activity_per_chunk_config[chunk_config_index];
                 a->m_chunk_cache_stat_per_chunk_config[chunk_config_index].m_cache_budget_bytes = scaled_total_activity == 0 ? 0 : (u32)(((u64)cached_byte_budget * (activity >> activity_shift)) / scaled_total_activity);
             }
             for (u32 bin_index = 0; bin_index < a->m_num_bin_configs; ++bin_index)
@@ -1286,7 +1274,7 @@ namespace ncore
                     node_t* node = s_node_from_offset(a, offset);
                     ASSERT(node->m_chunk.m_object_kind == cNodeObjectChunk);
                     ASSERT(a->m_bin_config_array[node->m_chunk.m_bin_index].m_chunk_cfg_index == chunk_config_index);
-                    const u32            next  = node->m_o_next;
+                    const u32  next             = node->m_o_next;
                     chunk_t*   chunk            = s_chunk_from_offset(a, node->m_o_object);
                     region_t*  region           = s_region_from_offset(a, chunk->m_o_region);
                     const bool decommit_success = s_chunk_decommit(a, chunk);
@@ -1315,10 +1303,10 @@ namespace ncore
                     node_t* node = s_node_from_offset(a, offset);
                     ASSERT(node->m_block.m_object_kind == cNodeObjectBlock);
                     ASSERT(node->m_block.m_bin_index == bin_index);
-                    const u32            next   = node->m_o_next;
-                    block_t*             block  = s_block_from_offset(a, node->m_o_object);
-                    region_t*            region = s_region_from_offset(a, block->m_o_region);
-                    const bool            decommit_success = s_block_decommit(a, block);
+                    const u32  next             = node->m_o_next;
+                    block_t*   block            = s_block_from_offset(a, node->m_o_object);
+                    region_t*  region           = s_region_from_offset(a, block->m_o_region);
+                    const bool decommit_success = s_block_decommit(a, block);
                     if (decommit_success)
                     {
                         s_list_remove(a, a->m_cached_o_blocks_per_bin_index[bin_index], node);

@@ -898,7 +898,6 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                             CHECK_FALSE(ntest::get_chunk_or_block_from_pointer(a, block_address + page_size, resolved_chunk, resolved_block));
                             CHECK_TRUE(resolved_chunk == nullptr && resolved_block == nullptr);
                             CHECK_EQUAL(older->m_o_node, a->m_active_o_region_per_region_index[config]);
-                            CHECK_TRUE(ntest::create_block(a, region, 1) == nullptr);
                         }
                     }
                 }
@@ -1280,6 +1279,47 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_EQUAL((u32)1, bin_stats_for(a, 1)->m_chunk_cache_reuse_hits_since_maintenance);
                 CHECK_EQUAL((u32)0, chunk_cache_stats_for(a, chunk_cfg0)->m_cached_bytes);
                 CHECK_EQUAL((u32)0, chunk_cache_stats_for(a, chunk_cfg1)->m_cached_bytes);
+            }
+            CHECK_TRUE(shutdown(a));
+        }
+
+        UNITTEST_TEST(full_region_reuses_empty_and_cached_chunks_and_reactivates)
+        {
+            const alloc_config_t config[] = {{0, 24, 24, 1}};
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            CHECK_TRUE(a != nullptr);
+            if (a == nullptr)
+                return;
+
+            region_t* region = ntest::create_region(a, 0);
+            chunk_t* chunk = region == nullptr ? nullptr : ntest::create_chunk(a, region, 0);
+            CHECK_TRUE(chunk != nullptr);
+            if (chunk != nullptr)
+            {
+                CHECK_EQUAL(region->m_capacity, region->m_count);
+                CHECK_EQUAL((u32)0xffffffff, a->m_active_o_region_per_region_index[0]);
+                CHECK_TRUE(ntest::create_chunk(a, region, 0) == chunk);
+                void* item = ntest::allocate_chunk_item(a, chunk);
+                CHECK_TRUE(item != nullptr);
+                if (item != nullptr)
+                {
+                    const u32 chunk_bytes = (u32)1 << 24;
+                    ntest::free_chunk_item(a, chunk, item);
+                    CHECK_TRUE(ntest::maintain(a, chunk_bytes));
+                    CHECK_EQUAL(chunk->m_o_node, a->m_cached_o_chunks_per_chunk_config_index[0]);
+                    CHECK_EQUAL(region->m_capacity, region->m_count);
+                    CHECK_TRUE(ntest::create_chunk(a, region, 0) == chunk);
+                    CHECK_EQUAL((u32)1, bin_stats_for(a, 0)->m_chunk_cache_reuse_hits_since_maintenance);
+                    CHECK_TRUE(ntest::maintain(a, 0));
+                    CHECK_EQUAL((u16)0, region->m_count);
+                    CHECK_EQUAL(region->m_o_node, a->m_active_o_region_per_region_index[0]);
+                    chunk_t* reused = ntest::create_chunk(a, region, 0);
+                    CHECK_TRUE(reused != nullptr);
+                    if (reused != nullptr)
+                        CHECK_EQUAL((u16)0, chunk_info_for(a, reused).m_slot_index);
+                    CHECK_EQUAL(region->m_capacity, region->m_count);
+                    CHECK_EQUAL((u32)0xffffffff, a->m_active_o_region_per_region_index[0]);
+                }
             }
             CHECK_TRUE(shutdown(a));
         }
