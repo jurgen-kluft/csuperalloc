@@ -86,8 +86,8 @@ namespace ncore
 
         enum node_object_kind_t
         {
-            cNodeObjectChunk = 0,
-            cNodeObjectBlock = 1,
+            cNodeObjectChunk  = 0,
+            cNodeObjectBlock  = 1,
             cNodeObjectRegion = 2,
         };
 
@@ -119,30 +119,30 @@ namespace ncore
             u32 m_o_object;
             union
             {
-                chunk_info_t m_chunk;
-                block_info_t m_block;
+                chunk_info_t  m_chunk;
+                block_info_t  m_block;
                 region_info_t m_region;
             };
         };
 
         enum arena_pool_type_t
         {
-            cChunkArenaIndex       = 0,
-            cRegionArenaIndex      = 1,
-            cBlockArenaIndex       = 2,
-            cNodeArenaIndex        = 3,
-            cArrayArena8B          = 4,
-            cArrayArena16B         = 5,
-            cArrayArena32B         = 6,
-            cArrayArena64B         = 7,
-            cArrayArena128B        = 8,
-            cArrayArena256B        = 9,
-            cArrayArena512B        = 10,
-            cArrayArena1024B       = 11,
-            cArrayArena2048B       = 12,
-            cArrayArena4096B       = 13,
-            cArrayArena8192B       = 14,
-            cArenaPoolCount        = cArrayArena8192B + 1
+            cChunkArenaIndex  = 0,
+            cRegionArenaIndex = 1,
+            cBlockArenaIndex  = 2,
+            cNodeArenaIndex   = 3,
+            cArrayArena8B     = 4,
+            cArrayArena16B    = 5,
+            cArrayArena32B    = 6,
+            cArrayArena64B    = 7,
+            cArrayArena128B   = 8,
+            cArrayArena256B   = 9,
+            cArrayArena512B   = 10,
+            cArrayArena1024B  = 11,
+            cArrayArena2048B  = 12,
+            cArrayArena4096B  = 13,
+            cArrayArena8192B  = 14,
+            cArenaPoolCount   = cArrayArena8192B + 1
         };
 
         enum
@@ -169,20 +169,21 @@ namespace ncore
 
         struct allocator_t
         {
-            u32* m_active_o_chunks_per_bin_index;           // Active chunks, indexed by zero-based allocation size class.
-            u32* m_active_o_region_per_region_index;        // Active regions, indexed by zero-based region configuration index.
-            u32* m_unused_o_region_per_region_index;        // Unused regions, indexed by zero-based region configuration index.
-            u32* m_empty_o_chunks_per_chunk_config_index;   // Pending empty chunks, indexed by chunk configuration.
-            u32* m_cached_o_chunks_per_chunk_config_index;  // Budgeted empty chunks, indexed by chunk configuration.
-            u32* m_cached_o_blocks_per_bin_index;           // Empty blocks, indexed by allocation size class.
-            bin_stats_t* m_bin_stats;                       // Allocation and reuse activity, indexed by allocation size class.
-            cache_class_stats_t* m_chunk_cache_stats;       // Cache usage and allowance, indexed by chunk configuration.
-            cache_class_stats_t* m_block_cache_stats;       // Cache usage and allowance, indexed by allocation size class.
+            u32*                 m_active_o_chunks_per_bin_index;           // Active chunks, indexed by zero-based allocation size class.
+            u32*                 m_active_o_region_per_region_index;        // Active regions, indexed by zero-based region configuration index.
+            u32*                 m_unused_o_region_per_region_index;        // Unused regions, indexed by zero-based region configuration index.
+            u32*                 m_empty_o_chunks_per_chunk_config_index;   // Pending empty chunks, indexed by chunk configuration.
+            u32*                 m_cached_o_chunks_per_chunk_config_index;  // Budgeted empty chunks, indexed by chunk configuration.
+            u32*                 m_cached_o_blocks_per_bin_index;           // Empty blocks, indexed by allocation size class.
+            cache_class_stats_t* m_chunk_cache_stat_per_chunk_config;       // Cache usage and allowance, indexed by chunk configuration.
+            cache_class_stats_t* m_block_cache_stat_per_bin_index;          // Cache usage and allowance, indexed by allocation size class.
 
             u16              m_num_bin_configs;
             u16              m_num_chunk_configs;
             u16              m_num_region_configs;
             bin_config_t*    m_bin_config_array;  // Ordered by zero-based allocation size class.
+            bin_stats_t*     m_bin_stats_array;   // Allocation and reuse activity, indexed by allocation size class.
+            u64*             m_chunk_activity_per_chunk_config;  // Aggregated chunk allocation activity for maintenance.
             chunk_config_t*  m_chunk_config_array;
             region_config_t* m_region_config_array;
 
@@ -251,7 +252,7 @@ namespace ncore
             bool                build_region_configs(const alloc_config_t* configs, u32 count, region_config_t* regions, u8* presence, u8& region_count);
             const bin_config_t* get_bin_config_for_size(const allocator_t* allocator, u32 alloc_size);
             // allocator and region_config_index must identify a valid configuration.
-            region_t*       create_region(allocator_t* allocator, u8 region_config_index);
+            region_t* create_region(allocator_t* allocator, u8 region_config_index);
             // Push requires a region with capacity not already on a list; pop returns nullptr if empty.
             void      push_active_region(allocator_t* allocator, region_t* region);
             region_t* pop_active_region(allocator_t* allocator, u8 region_config_index);
