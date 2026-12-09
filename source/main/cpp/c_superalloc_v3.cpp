@@ -956,7 +956,6 @@ namespace ncore
                 }
             }
 
-            const bool recycled   = region->m_free_list != 0xffffu;
             const s32  slot_index = s_region_pop_slot(a, region);
             ASSERT(slot_index >= 0);
             const u8 slot_shift = a->m_region_config_array[s_region_info(a, region).m_region_cfg_index].m_chunk_size_shift;
@@ -1014,7 +1013,7 @@ namespace ncore
                 PANICS("Failed to allocate v3 block list node");
                 return nullptr;
             }
-            const bool recycled   = region->m_free_list != 0xffffu;
+
             const s32  slot_index = s_region_pop_slot(a, region);
             ASSERT(slot_index >= 0);
 
