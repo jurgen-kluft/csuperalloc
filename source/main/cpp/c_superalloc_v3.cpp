@@ -484,6 +484,9 @@ namespace ncore
 
         void shutdown(allocator_t* a)
         {
+            if (a == nullptr)
+                return;
+
             if (a->m_memory_base != nullptr)
             {
                 v_alloc_release(a->m_memory_base, (uint_t)a->m_memory_size);
@@ -496,7 +499,6 @@ namespace ncore
             }
 
             v_alloc_release(a->m_config_memory_base, (uint_t)a->m_config_memory_size);
-            a->m_config_memory_base = nullptr;
         }
 
         static inline u32           s_region_to_offset(allocator_t* a, region_t* region) { return (u32)((byte*)region - a->m_arena_memory_base); }
