@@ -347,14 +347,14 @@ namespace ncore
 
         inline chunk_t* region_chunk(calloc_t* c, region_t* region, u32 chunk_index)
         {
-            const u32 region_index = (region - narena::base_ptr_as<region_t>(c->m_regions));
+            const u32 region_index = (u32)(region - narena::base_ptr_as<region_t>(c->m_regions));
             chunk_t*  chunk_array  = region_chunk_array(c, region_index);
             return &chunk_array[chunk_index];
         }
 
         inline u32 region_chunk_index(calloc_t* c, region_t* region, chunk_t* chunk)
         {
-            const u32 region_index = (region - narena::base_ptr_as<region_t>(c->m_regions));
+            const u32 region_index = (u32)(region - narena::base_ptr_as<region_t>(c->m_regions));
             chunk_t*  chunk_array  = region_chunk_array(c, region_index);
             return (u32)(chunk - chunk_array);
         }
@@ -422,7 +422,7 @@ namespace ncore
 
         static inline segment_t* allocate_segment(calloc_t* c, u8 region_size_shift)
         {
-            i16 segment_index = 0xFFFF;
+            u16 segment_index = 0xFFFF;
             if (c->m_segments_free_list != 0xFFFF)
             {
                 segment_index           = c->m_segments_free_list;
@@ -775,11 +775,11 @@ namespace ncore
             }
             else
             {
-                const u32   chunk_index    = ((const byte*)ptr - region_address) >> alloc_config.m_chunk_size_shift;
+                const u32   chunk_index    = (u32)(((const byte*)ptr - region_address) >> alloc_config.m_chunk_size_shift);
                 chunk_t*    chunk          = region_chunk(c, region, chunk_index);
                 const byte* chunk_address  = region_address + (chunk_index << alloc_config.m_chunk_size_shift);
                 const bool  chunk_was_full = chunk_is_full(chunk);
-                const u32   item_index     = ((const byte*)ptr - chunk_address) / alloc_config.m_alloc_size;
+                const u32   item_index     = (u32)(((const byte*)ptr - chunk_address) / alloc_config.m_alloc_size);
                 if (chunk->m_free_bin1 == 0xFFFFFFFF)
                 {
                     nbitvec5::set_free(&chunk->m_free_bin0, chunk->m_free_index, item_index);

@@ -233,12 +233,12 @@ namespace ncore
 
         // A successful shutdown invalidates the allocator pointer. If shutdown fails,
         // the allocator remains valid only for retrying shutdown.
-        bool shutdown(allocator_t* allocator);
+        void shutdown(allocator_t* allocator);
 
         // Runs cache maintenance, distributes the global cache-byte budget by
         // bin activity (aggregated by chunk configuration for chunks), and prunes
         // cached objects. Returns false if virtual memory decommit fails.
-        bool maintain(allocator_t* allocator, u32 cached_byte_budget);
+        void maintain(allocator_t* allocator, u32 cached_byte_budget);
 
         void* allocate(allocator_t* a, u32 size);
         void  deallocate(allocator_t* a, void* item);
@@ -276,7 +276,7 @@ namespace ncore
             void* allocate_chunk_item(allocator_t* allocator, chunk_t* chunk);
             // item must be a live allocation belonging to chunk.
             void free_chunk_item(allocator_t* allocator, chunk_t* chunk, void* item);
-            bool maintain(allocator_t* allocator, u32 cached_byte_budget);
+            void maintain(allocator_t* allocator, u32 cached_byte_budget);
 
             // Resolve a pointer within a mapped chunk or committed block; only one output is set.
             bool get_chunk_or_block_from_pointer(allocator_t* allocator, const void* ptr, chunk_t*& chunk, block_t*& block);

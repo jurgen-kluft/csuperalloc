@@ -424,7 +424,7 @@ namespace ncore
 
                     // Deallocate the memory segment that was associated with this section
                     s64       section_ptr  = todistance(m_address_base, section->m_section_address);
-                    const s64 section_size = 1 << section->m_chunk_config.m_section_sizeshift;
+                    const s64 section_size = (s64)1 << section->m_chunk_config.m_section_sizeshift;
                     nsegment::deallocate(&m_section_allocator, section_ptr, section_size);
 
                     // Clear our index from the section map array
@@ -601,7 +601,7 @@ namespace ncore
             ASSERT(ptr >= m_superspace->m_address_base && ptr < ((u8*)m_superspace->m_address_base + m_superspace->m_address_range));
 
             nsuperspace::chunk_t* chunk     = m_superspace->address_to_chunk(ptr);
-            const u8              bin_index = chunk->m_bin_index;
+            const u16             bin_index = chunk->m_bin_index;
             ASSERT(bin_index < m_config->m_num_binconfigs);
             binconfig_t const& bin = m_config->m_abinconfigs[bin_index];
 

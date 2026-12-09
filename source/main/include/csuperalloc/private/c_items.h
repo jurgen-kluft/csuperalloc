@@ -21,7 +21,7 @@ namespace ncore
 
         u32   alloc();
         void  dealloc(u32 index);
-        u32   idx_of(const void* obj) const { return ((const byte*)obj - m_array) / m_item_size; }
+        u32   idx_of(const void* obj) const { return (u32)(((const byte*)obj - m_array) / m_item_size); }
         void* obj_of(u32 index) const { return m_array + (index * m_item_size); }
     };
 

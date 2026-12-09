@@ -64,8 +64,8 @@ namespace ncore
             u32                  m_internal_heap_pre_size;
             u32                  m_internal_fsa_block_count;
             u32                  m_internal_fsa_block_size;
-            s16                  m_num_chunkconfigs;
-            s16                  m_num_binconfigs;
+            u16                  m_num_chunkconfigs;
+            u16                  m_num_binconfigs;
             chunkconfig_t const* m_achunkconfigs;
             binconfig_t const*   m_abinconfigs;
         };

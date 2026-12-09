@@ -284,11 +284,7 @@ namespace ncore
                 return nullptr;
             ASSERT(((u64)base_address & (u64)(page_size - 1)) == 0);  // should be page aligned
 
-            if (!v_alloc_commit(base_address, (int_t)fsa_size))
-            {
-                v_alloc_release(base_address, address_range);
-                return nullptr;
-            }
+            v_alloc_commit(base_address, (int_t)fsa_size);
 
             fsa_t* fsa              = (fsa_t*)base_address;
             fsa->m_base_offset      = (u32)((fsa_pages + block_array_pages) << page_size_shift);

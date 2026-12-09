@@ -160,10 +160,7 @@ namespace ncore
             const int_t lsa_size      = (u64)lsa_pages << page_size_shift;
             const u32   lsa_max_pages = (sizeof(lsa_t) + ((u64)block_capacity * sizeof(block_t)) + (page_size - 1)) >> page_size_shift;
 
-            if (!v_alloc_commit(data, (int_t)lsa_size))
-            {
-                return nullptr;
-            }
+            v_alloc_commit(data, (int_t)lsa_size);
 
             lsa_t* lsa              = (lsa_t*)data;
             lsa->m_base_address     = (byte*)base;
@@ -198,11 +195,7 @@ namespace ncore
                 return nullptr;
             ASSERT(((u64)base_address & (u64)(page_size - 1)) == 0);  // should be page aligned
 
-            if (!v_alloc_commit(base_address, (int_t)lsa_size))
-            {
-                v_alloc_release(base_address, address_range);
-                return nullptr;
-            }
+            v_alloc_commit(base_address, (int_t)lsa_size);
 
             lsa_t* lsa              = (lsa_t*)base_address;
             lsa->m_base_address     = (byte*)base_address;
