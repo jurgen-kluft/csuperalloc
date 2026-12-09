@@ -73,8 +73,7 @@ namespace ncore
 
         static bool s_build_chunk_configs(const alloc_config_t* configs, u32 count, chunk_config_t* chunks, u8* presence, u8& chunk_count)
         {
-            for (u32 i = 0; i < cPresenceBytes; ++i)
-                presence[i] = 0xFF;
+            g_memory_fill(presence, 0xFFFFFFFF, cPresenceBytes);
 
             chunk_count = 0;
             for (u32 i = 0; i < count; ++i)
@@ -392,7 +391,7 @@ namespace ncore
                 return s_release_allocator_reservations(data_memory_base, config_size, arena_memory_base, pool_total, managed_memory_base, managed_size);
             s_build_bin_config_regions(configs, count, bin_config_array, presence);
 
-            nmem::memset(a, 0, sizeof(allocator_t));
+            g_memory_fill(a, 0, sizeof(allocator_t));
             a->m_memory_base          = managed_memory_base;
             a->m_memory_size          = managed_size;
             a->m_arena_memory_base    = arena_memory_base;
@@ -428,15 +427,16 @@ namespace ncore
             if (!s_cursor_commit(data_memory_base, cursor, committed, page_size))
                 return s_release_allocator_reservations(data_memory_base, config_size, arena_memory_base, pool_total, managed_memory_base, managed_size);
 
-            nmem::memset(a->m_bin_stats_array, 0, sizeof(bin_stats_t) * count);
-            nmem::memset(a->m_chunk_activity_per_chunk_config, 0, sizeof(u64) * chunk_count);
-            nmem::memset(a->m_chunk_cache_stat_per_chunk_config, 0, sizeof(cache_class_stats_t) * chunk_count);
-            nmem::memset(a->m_block_cache_stat_per_bin_index, 0, sizeof(cache_class_stats_t) * count);
+            g_memory_fill(a->m_bin_stats_array, 0, sizeof(bin_stats_t) * count);
+            g_memory_fill(a->m_chunk_activity_per_chunk_config, 0, sizeof(u64) * chunk_count);
+            g_memory_fill(a->m_chunk_cache_stat_per_chunk_config, 0, sizeof(cache_class_stats_t) * chunk_count);
+            g_memory_fill(a->m_block_cache_stat_per_bin_index, 0, sizeof(cache_class_stats_t) * count);
+
+            g_memory_fill(a->m_active_o_chunks_per_bin_index, 0xffffffffu, sizeof(u32) * count);
+            g_memory_fill(a->m_cached_o_blocks_per_bin_index, 0xffffffffu, sizeof(u32) * count);
 
             for (u32 i = 0; i < count; ++i)
             {
-                a->m_active_o_chunks_per_bin_index[i] = 0xffffffffu;
-                a->m_cached_o_blocks_per_bin_index[i] = 0xffffffffu;
                 const u64             size            = s_item_size_for_bin(i, D);
                 const alloc_config_t& config          = configs[configs[i].m_alloc_size_index];
                 const u64             chunk_size      = (u64)1 << config.m_chunk_size_shift;
@@ -913,7 +913,9 @@ namespace ncore
                 chunk->m_o_tags                    = 0xffffffffu;
                 if (chunk->m_o_bin1 != 0xffffffffu)
                 {
-                    nmem::memset(s_array_from_offset(a, chunk->m_o_bin1), 0, (int_t)1 << (a->m_chunk_config_array[bin.m_chunk_cfg_index].m_item_cap_shift - 3));
+                    u32*      array = s_array_from_offset(a, chunk->m_o_bin1);
+                    const u32 size  = (u32)1 << (a->m_chunk_config_array[bin.m_chunk_cfg_index].m_item_cap_shift - 3);
+                    g_memory_fill(array, 0, size);
                 }
                 chunk->m_item_capacity   = bin.m_item_capacity;
                 chunk->m_item_count      = 0;
