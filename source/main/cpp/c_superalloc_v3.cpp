@@ -446,23 +446,15 @@ namespace ncore
                 bin_config_array[i].m_item_capacity   = (u16)(fitting_items < bitmap_capacity ? fitting_items : bitmap_capacity);
             }
 
-            for (u16 i = 0; i < region_count; ++i)
-            {
-                a->m_active_o_region_per_region_index[i] = 0xffffffffu;
-                a->m_unused_o_region_per_region_index[i] = 0xffffffffu;
-            }
+            g_memory_fill(a->m_active_o_region_per_region_index, 0xffffffffu, sizeof(u32) * region_count);
+            g_memory_fill(a->m_unused_o_region_per_region_index, 0xffffffffu, sizeof(u32) * region_count);
 
-            for (u16 i = 0; i < chunk_count; ++i)
-            {
-                a->m_empty_o_chunks_per_chunk_config_index[i]  = 0xffffffffu;
-                a->m_cached_o_chunks_per_chunk_config_index[i] = 0xffffffffu;
-            }
+            g_memory_fill(a->m_empty_o_chunks_per_chunk_config_index, 0xffffffffu, sizeof(u32) * chunk_count);
+            g_memory_fill(a->m_cached_o_chunks_per_chunk_config_index, 0xffffffffu, sizeof(u32) * chunk_count);
 
-            for (u64 i = 0; i < lookup_count; ++i)
-                a->m_o_region_lookup_array[i] = 0xffffffffu;
+            g_memory_fill(a->m_o_region_lookup_array, 0xffffffffu, sizeof(u32) * lookup_count);
 
-            for (u32 i = 0; i < cArenaPoolCount; ++i)
-                a->m_active_arenas[i] = cArenaIndexNone;
+            g_memory_fill(a->m_active_arenas, 0xffffffffu, sizeof(u16) * cArenaPoolCount);
 
             for (u32 i = 0; i < arena_count; ++i)
             {
@@ -917,6 +909,7 @@ namespace ncore
                 {
                     u32*      array = s_array_from_offset(a, chunk->m_o_bin1);
                     const u32 size  = (u32)1 << (a->m_chunk_config_array[bin.m_chunk_cfg_index].m_item_cap_shift - 3);
+                    // TODO: this is not necessary since we are lazily initializing the bin1 array
                     g_memory_fill(array, 0, size);
                 }
                 chunk->m_item_capacity   = bin.m_item_capacity;
@@ -958,7 +951,7 @@ namespace ncore
                 }
             }
 
-            const s32  slot_index = s_region_pop_slot(a, region);
+            const s32 slot_index = s_region_pop_slot(a, region);
             ASSERT(slot_index >= 0);
             const u8 slot_shift = a->m_region_config_array[s_region_info(a, region).m_region_cfg_index].m_chunk_size_shift;
             v_alloc_commit(s_region_slot_address(a, region, (u16)slot_index), (uint_t)1 << slot_shift);
@@ -1016,7 +1009,7 @@ namespace ncore
                 return nullptr;
             }
 
-            const s32  slot_index = s_region_pop_slot(a, region);
+            const s32 slot_index = s_region_pop_slot(a, region);
             ASSERT(slot_index >= 0);
 
             byte* address = s_region_slot_address(a, region, (u16)slot_index);
@@ -1098,9 +1091,16 @@ namespace ncore
             else
             {
                 u64*      bin1      = (u64*)s_array_from_offset(a, chunk->m_o_bin1);
-                const s32 free_item = nbitvec12::find_free_and_remove(&chunk->m_bin0, bin1, capacity);
-                index               = (free_item >= 0) ? (u32)free_item : chunk->m_item_free_index++;
-                nbitvec12::tick_used_lazy(&chunk->m_bin0, bin1, capacity, index);
+                const s32 free_item = nbitvec12::find_free_and_remove(&chunk->m_bin0, bin1, chunk->m_item_free_index);
+                if (free_item < 0)
+                {
+                    index = chunk->m_item_free_index++;
+                    nbitvec12::tick_used_lazy(&chunk->m_bin0, bin1, capacity, index);
+                }
+                else
+                {
+                    index = (u32)free_item;
+                }
             }
 
             chunk->m_item_count += 1;
@@ -1156,6 +1156,7 @@ namespace ncore
             }
         }
 
+        // Maintain allocator statistics and update cache budget based on recent activity.
         static void s_allocator_maintain(allocator_t* a, u32 cached_byte_budget)
         {
             u64 total_activity = 0;
@@ -1181,40 +1182,57 @@ namespace ncore
             u32 activity_shift = 0;
             for (u64 scaled_activity = total_activity; scaled_activity > 0xffffffffu; scaled_activity >>= 1)
                 ++activity_shift;
+
             const u64 scaled_total_activity = total_activity >> activity_shift;
-
-            a->m_cache_budget_bytes = cached_byte_budget;
+            if (scaled_total_activity > 0)
+            {
+                a->m_cache_budget_bytes = cached_byte_budget;
+                for (u32 chunk_config_index = 0; chunk_config_index < a->m_num_chunk_configs; ++chunk_config_index)
+                {
+                    const u64            activity = a->m_chunk_activity_per_chunk_config[chunk_config_index];
+                    cache_class_stats_t& stats    = a->m_chunk_cache_stat_per_chunk_config[chunk_config_index];
+                    stats.m_cache_budget_bytes    = (u32)(((u64)cached_byte_budget * (activity >> activity_shift)) / scaled_total_activity);
+                }
+                for (u32 bin_index = 0; bin_index < a->m_num_bin_configs; ++bin_index)
+                {
+                    const u64            activity = a->m_bin_stats_array[bin_index].m_block_allocations_last_maintenance;
+                    cache_class_stats_t& stats    = a->m_block_cache_stat_per_bin_index[bin_index];
+                    stats.m_cache_budget_bytes    = (u32)(((u64)cached_byte_budget * activity) / scaled_total_activity);
+                }
+            }
+            else
+            {
+                for (u32 chunk_config_index = 0; chunk_config_index < a->m_num_chunk_configs; ++chunk_config_index)
+                {
+                    cache_class_stats_t& stats = a->m_chunk_cache_stat_per_chunk_config[chunk_config_index];
+                    stats.m_cache_budget_bytes = 0;
+                }
+                for (u32 bin_index = 0; bin_index < a->m_num_bin_configs; ++bin_index)
+                {
+                    cache_class_stats_t& stats = a->m_block_cache_stat_per_bin_index[bin_index];
+                    stats.m_cache_budget_bytes = 0;
+                }
+            }
             for (u32 chunk_config_index = 0; chunk_config_index < a->m_num_chunk_configs; ++chunk_config_index)
             {
-                const u64 activity                                                              = a->m_chunk_activity_per_chunk_config[chunk_config_index];
-                a->m_chunk_cache_stat_per_chunk_config[chunk_config_index].m_cache_budget_bytes = scaled_total_activity == 0 ? 0 : (u32)(((u64)cached_byte_budget * (activity >> activity_shift)) / scaled_total_activity);
-            }
-            for (u32 bin_index = 0; bin_index < a->m_num_bin_configs; ++bin_index)
-            {
-                const u64 activity                                                  = a->m_bin_stats_array[bin_index].m_block_allocations_last_maintenance;
-                a->m_block_cache_stat_per_bin_index[bin_index].m_cache_budget_bytes = scaled_total_activity == 0 ? 0 : (u32)(((u64)cached_byte_budget * activity) / scaled_total_activity);
-            }
-
-            for (u32 chunk_config_index = 0; chunk_config_index < a->m_num_chunk_configs; ++chunk_config_index)
-            {
-                u32 offset = a->m_empty_o_chunks_per_chunk_config_index[chunk_config_index];
+                const u32            chunk_size  = s_chunk_cache_size(a, chunk_config_index);
+                u32                  offset      = a->m_empty_o_chunks_per_chunk_config_index[chunk_config_index];
+                cache_class_stats_t& chunk_stats = a->m_chunk_cache_stat_per_chunk_config[chunk_config_index];
                 while (offset != 0xffffffffu)
                 {
                     node_t* node = s_node_from_offset(a, offset);
                     ASSERT(node->m_chunk.m_object_kind == cNodeObjectChunk);
                     ASSERT(a->m_bin_config_array[node->m_chunk.m_bin_index].m_chunk_cfg_index == chunk_config_index);
-                    const u32            next   = node->m_o_next;
-                    chunk_t*             chunk  = s_chunk_from_offset(a, node->m_o_object);
-                    region_t*            region = s_region_from_offset(a, chunk->m_o_region);
-                    cache_class_stats_t& stats  = a->m_chunk_cache_stat_per_chunk_config[chunk_config_index];
-                    const u32            bytes  = s_chunk_cache_size(a, chunk_config_index);
-                    if (s_can_cache(a, stats, bytes))
+                    const u32 next  = node->m_o_next;
+                    chunk_t*  chunk = s_chunk_from_offset(a, node->m_o_object);
+                    if (s_can_cache(a, chunk_stats, chunk_size))
                     {
                         s_remove_empty_chunk(a, chunk);
                         s_cache_chunk(a, chunk);
                     }
                     else
                     {
+                        region_t* region = s_region_from_offset(a, chunk->m_o_region);
                         s_chunk_decommit(a, chunk);
                         s_remove_empty_chunk(a, chunk);
                         s_chunk_release(a, region, chunk);
@@ -1229,6 +1247,8 @@ namespace ncore
                 if (stats.m_cached_bytes <= stats.m_cache_budget_bytes)
                     continue;
 
+                const u32 chunk_bytes = s_chunk_cache_size(a, chunk_config_index);
+
                 u32 offset = a->m_cached_o_chunks_per_chunk_config_index[chunk_config_index];
                 while (offset != 0xffffffffu && stats.m_cached_bytes > stats.m_cache_budget_bytes)
                 {
@@ -1240,9 +1260,8 @@ namespace ncore
                     region_t* region = s_region_from_offset(a, chunk->m_o_region);
                     s_chunk_decommit(a, chunk);
                     s_list_remove(a, a->m_cached_o_chunks_per_chunk_config_index[chunk_config_index], node);
-                    const u32 bytes = s_chunk_cache_size(a, chunk_config_index);
-                    stats.m_cached_bytes -= bytes;
-                    a->m_cached_bytes -= bytes;
+                    stats.m_cached_bytes -= chunk_bytes;
+                    a->m_cached_bytes -= chunk_bytes;
                     s_chunk_release(a, region, chunk);
                     offset = next;
                 }
@@ -1265,9 +1284,9 @@ namespace ncore
                     region_t* region = s_region_from_offset(a, block->m_o_region);
                     s_block_decommit(a, block);
                     s_list_remove(a, a->m_cached_o_blocks_per_bin_index[bin_index], node);
-                    const u32 bytes = block->m_pages << a->m_page_sizeshift;
-                    stats.m_cached_bytes -= bytes;
-                    a->m_cached_bytes -= bytes;
+                    const u32 block_bytes = block->m_pages << a->m_page_sizeshift;
+                    stats.m_cached_bytes -= block_bytes;
+                    a->m_cached_bytes -= block_bytes;
                     s_block_release(a, region, block);
                     offset = next;
                 }
