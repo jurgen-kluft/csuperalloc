@@ -1,7 +1,7 @@
 #include "cbase/c_allocator.h"
 #include "cbase/c_integer.h"
 
-#include "csuperalloc/c_superalloc.h"
+#include "csuperalloc/c_superalloc_v1.h"
 #include "ccore/c_arena.h"
 
 #include "cunittest/cunittest.h"

@@ -1389,18 +1389,58 @@ namespace ncore
 
         void* allocate(allocator_t* a, u32 size)
         {
-            // - const bin_config_t* bc = s_get_bin_config_for_size(a, size);
-            // - Is there an active chunk for this bin config
-            //   - If not, check if there is an active region for this bin config
-            //     - If not, allocate and initialize a new region for the bin config
-            //       - Add the new region to the active region list
-            //     - If yes, allocate and initialize a new chunk within the active region
-            //       - Add the chunk to the active chunk list
-            // - Allocate item from the active chunk
-            // - If chunk is now full remove it from the active list
-            // - return item
+            if (a == nullptr)
+                return nullptr;
 
-            return nullptr;
+            const bin_config_t* bin = s_get_bin_config_for_size(a, size);
+            if (bin == nullptr)
+                return nullptr;
+            const u32 bin_index = (u32)(bin - a->m_bin_config_array);
+
+            if (bin->m_item_capacity == 1)
+            {
+                region_t* region             = nullptr;
+                const u32 region_node_offset = a->m_active_o_region_per_region_index[bin->m_region_cfg_index];
+                if (region_node_offset != 0xffffffffu)
+                    region = s_region_from_offset(a, s_node_from_offset(a, region_node_offset)->m_o_object);
+                else if (a->m_cached_o_blocks_per_bin_index[bin_index] == 0xffffffffu)
+                    region = s_region_create(a, bin->m_region_cfg_index);
+
+                if (region == nullptr && a->m_cached_o_blocks_per_bin_index[bin_index] == 0xffffffffu)
+                    return nullptr;
+
+                block_t* block = s_block_create(a, region, (u8)bin_index);
+                if (block == nullptr)
+                    return nullptr;
+
+                const block_info_t& info = s_block_info(a, block);
+                region                   = s_region_from_offset(a, block->m_o_region);
+                return s_region_slot_address(a, region, info.m_slot_index);
+            }
+
+            const u32 active_chunk_node = a->m_active_o_chunks_per_bin_index[bin_index];
+            if (active_chunk_node != 0xffffffffu)
+            {
+                chunk_t* chunk = s_chunk_from_offset(a, s_node_from_offset(a, active_chunk_node)->m_o_object);
+                return s_chunk_allocate_item(a, chunk);
+            }
+
+            const u8   chunk_config_index = bin->m_chunk_cfg_index;
+            const bool has_reusable_chunk = a->m_empty_o_chunks_per_chunk_config_index[chunk_config_index] != 0xffffffffu || a->m_cached_o_chunks_per_chunk_config_index[chunk_config_index] != 0xffffffffu;
+            region_t*  region             = nullptr;
+            const u32  region_node_offset = a->m_active_o_region_per_region_index[bin->m_region_cfg_index];
+            if (region_node_offset != 0xffffffffu)
+                region = s_region_from_offset(a, s_node_from_offset(a, region_node_offset)->m_o_object);
+            else if (!has_reusable_chunk)
+                region = s_region_create(a, bin->m_region_cfg_index);
+
+            if (region == nullptr && !has_reusable_chunk)
+                return nullptr;
+
+            chunk_t* chunk = s_chunk_create(a, region, (u8)bin_index);
+            if (chunk == nullptr)
+                return nullptr;
+            return s_chunk_allocate_item(a, chunk);
         }
 
         void maintain(allocator_t* a, u32 cached_byte_budget)
@@ -1411,15 +1451,18 @@ namespace ncore
 
         void deallocate(allocator_t* a, void* item)
         {
-            // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
-            // - Find the slot holding item and determine its type from its arena descriptor
-            // - Mark the item as free within the chunk, for a block we can add the element of the
-            //   region block array to a list and free the block structure.
-            // - If the chunk is now empty, release the bitvec array and tags array to the appropriate array free list.
-            //   -> Free the chunk structure.
-            //      Add the region chunk array slot to the free-list in the region
-            //   -> Or if we have a cache we can add the chunk to the cache list.
-            // - If the chunk was full before this deallocation, add it back to the active list
+            if (a == nullptr || item == nullptr)
+                return;
+
+            chunk_t* chunk = nullptr;
+            block_t* block = nullptr;
+            if (!s_get_chunk_or_block_from_pointer(a, item, chunk, block))
+                return;
+
+            if (chunk != nullptr)
+                s_chunk_free_item(a, chunk, item);
+            else if (block != nullptr)
+                s_block_free(a, block);
         }
 
         namespace ntest

@@ -31,7 +31,7 @@ namespace ncore
         {
             u8  m_chunk_cfg_index;   // Index into the chunk configuration array
             u8  m_region_cfg_index;  // Index into the region configuration array
-            u16 m_item_capacity;     // Maximum number of items in the region -> chunk or block
+            u16 m_item_capacity;     // Maximum number of items in the region -> chunk(>1) or block(1)
             u32 m_item_size;         // Size of each item
         };
 
@@ -241,6 +241,7 @@ namespace ncore
         void maintain(allocator_t* allocator, u32 cached_byte_budget);
 
         void* allocate(allocator_t* a, u32 size);
+        // item must be an exact live pointer returned by allocate; nullptr is a no-op.
         void  deallocate(allocator_t* a, void* item);
 
         void set_tag(allocator_t* a, void* ptr, u32 assoc);

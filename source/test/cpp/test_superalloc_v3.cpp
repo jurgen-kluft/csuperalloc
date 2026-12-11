@@ -1945,6 +1945,58 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             }
         }
 
+        UNITTEST_TEST(allocates_and_deallocates_chunk_items)
+        {
+            allocator_t* a = initialize_test((u64)1 << 24, 32768);
+            CHECK_TRUE(a != nullptr);
+            if (a == nullptr)
+                return;
+
+            CHECK_TRUE(allocate(nullptr, 8) == nullptr);
+            CHECK_TRUE(allocate(a, 0) == nullptr);
+            byte* first = (byte*)allocate(a, 8);
+            byte* second = (byte*)allocate(a, 8);
+            CHECK_TRUE(first == a->m_memory_base);
+            if (first != nullptr && second != nullptr)
+            {
+                CHECK_TRUE(second == first + 8);
+                deallocate(a, nullptr);
+                deallocate(a, first);
+                CHECK_TRUE(allocate(a, 8) == first);
+                deallocate(a, second);
+                deallocate(a, first);
+            }
+            shutdown(a);
+        }
+
+        UNITTEST_TEST(allocates_and_deallocates_block_items)
+        {
+            const u32 block_bin_index = 26;
+            alloc_config_t configs[block_bin_index + 1];
+            for (u32 i = 0; i <= block_bin_index; ++i)
+                configs[i] = {block_bin_index, 24, 23, 0};
+
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, block_bin_index + 1, 8, 8, 2);
+            CHECK_TRUE(a != nullptr);
+            if (a == nullptr)
+                return;
+
+            void* item = allocate(a, 65536);
+            CHECK_TRUE(item == a->m_memory_base);
+            chunk_t* chunk = nullptr;
+            block_t* block = nullptr;
+            CHECK_TRUE(ntest::get_chunk_or_block_from_pointer(a, item, chunk, block));
+            CHECK_TRUE(chunk == nullptr && block != nullptr);
+            if (block != nullptr)
+            {
+                deallocate(a, item);
+                void* reused = allocate(a, 65536);
+                CHECK_TRUE(reused == item);
+                deallocate(a, reused);
+            }
+            shutdown(a);
+        }
+
     }
 }
 UNITTEST_SUITE_END

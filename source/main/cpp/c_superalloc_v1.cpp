@@ -10,7 +10,7 @@
 
 #include "csuperalloc/private/c_list.h"
 #include "csuperalloc/c_fsa.h"
-#include "csuperalloc/c_superalloc.h"
+#include "csuperalloc/c_superalloc_v1.h"
 #include "csuperalloc/c_superalloc_config.h"
 
 namespace ncore
