@@ -127,28 +127,28 @@ namespace ncore
 
         enum arena_pool_type_t
         {
-            cChunkArenaIndex  = 0,
-            cRegionArenaIndex = 1,
-            cBlockArenaIndex  = 2,
-            cNodeArenaIndex   = 3,
-            cArrayArena8B     = 4,
-            cArrayArena16B    = 5,
-            cArrayArena32B    = 6,
-            cArrayArena64B    = 7,
-            cArrayArena128B   = 8,
-            cArrayArena256B   = 9,
-            cArrayArena512B   = 10,
-            cArrayArena1024B  = 11,
-            cArrayArena2048B  = 12,
-            cArrayArena4096B  = 13,
-            cArrayArena8192B  = 14,
-            cArenaPoolCount   = cArrayArena8192B + 1
+            cArenaTypeChunk      = 0,
+            cArenaTypeRegion     = 1,
+            cArenaTypeBlock      = 2,
+            cArenaTypeNode       = 3,
+            cArenaTypeArray8B    = 4,
+            cArenaTypeArray16B   = 5,
+            cArenaTypeArray32B   = 6,
+            cArenaTypeArray64B   = 7,
+            cArenaTypeArray128B  = 8,
+            cArenaTypeArray256B  = 9,
+            cArenaTypeArray512B  = 10,
+            cArenaTypeArray1024B = 11,
+            cArenaTypeArray2048B = 12,
+            cArenaTypeArray4096B = 13,
+            cArenaTypeArray8192B = 14,
+            cArenaTypeCount      = cArenaTypeArray8192B + 1
         };
 
         enum
         {
-            cArenaIndexNone  = 0xffff,
-            cArenaCountLimit = 16384
+            cArenaTypeNone       = 0xffff,
+            cArenaTypeCountLimit = 16384
         };
 
         struct arena_pool_t
@@ -181,8 +181,8 @@ namespace ncore
             u16              m_num_bin_configs;
             u16              m_num_chunk_configs;
             u16              m_num_region_configs;
-            bin_config_t*    m_bin_config_array;  // Ordered by zero-based allocation size class.
-            bin_stats_t*     m_bin_stats_array;   // Allocation and reuse activity, indexed by allocation size class.
+            bin_config_t*    m_bin_config_array;                 // Ordered by zero-based allocation size class.
+            bin_stats_t*     m_bin_stats_array;                  // Allocation and reuse activity, indexed by allocation size class.
             u64*             m_chunk_activity_per_chunk_config;  // Aggregated chunk allocation activity for maintenance.
             chunk_config_t*  m_chunk_config_array;
             region_config_t* m_region_config_array;
@@ -204,7 +204,7 @@ namespace ncore
             u32           m_cached_bytes;        // Total committed managed-memory bytes retained by global caches.
             u32           m_cache_budget_bytes;  // Global cache ceiling set by maintain.
             u16           m_free_arena;
-            u16           m_active_arenas[cArenaPoolCount];
+            u16           m_active_arenas[cArenaTypeCount];
 
             byte* m_config_memory_base;
             u64   m_config_memory_size;
@@ -230,6 +230,9 @@ namespace ncore
         // Creation can still fail for invalid size/pool arguments or memory
         // reservation/commit failures.
         allocator_t* create_allocator(u64 managed_size, u32 arena_size, u32 arena_region_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
+        
+        // Creates a tagged allocator with the same constraints as create_allocator.
+        allocator_t* create_tagged_allocator(u64 managed_size, u32 arena_size, u32 arena_region_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
 
         // A successful shutdown invalidates the allocator pointer. If shutdown fails,
         // the allocator remains valid only for retrying shutdown.
@@ -240,12 +243,12 @@ namespace ncore
         // cached objects. Returns false if virtual memory decommit fails.
         void maintain(allocator_t* allocator, u32 cached_byte_budget);
 
+        // Allocator API
         void* allocate(allocator_t* a, u32 size);
-        // item must be an exact live pointer returned by allocate; nullptr is a no-op.
         void  deallocate(allocator_t* a, void* item);
-
-        void set_tag(allocator_t* a, void* ptr, u32 assoc);
-        u32  get_tag(allocator_t* a, void* ptr);
+        u32   get_size(allocator_t* a, void* ptr);
+        void  set_tag(allocator_t* a, void* ptr, u32 assoc);
+        u32   get_tag(allocator_t* a, void* ptr);
 
         namespace ntest
         {

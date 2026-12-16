@@ -43,9 +43,9 @@ static const alloc_config_t s_test_configs[] = {
 
 static allocator_t* initialize_test(u64 managed_size, u32 pool_size)
 {
-    if ((u64)pool_size * cArenaPoolCount > 0xffffffffu)
+    if ((u64)pool_size * cArenaTypeCount > 0xffffffffu)
         return nullptr;
-    return create_allocator(managed_size, pool_size * cArenaPoolCount, pool_size, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2);
+    return create_allocator(managed_size, pool_size * cArenaTypeCount, pool_size, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2);
 }
 
 static arena_pool_t& pool_for(allocator_t* a, const void* ptr)
@@ -96,12 +96,12 @@ static cache_class_stats_t* block_cache_stats_for(allocator_t* a, u32 bin_index)
 
 static void restore_free_arenas(allocator_t* a, u16 saved)
 {
-    if (a->m_free_arena == cArenaIndexNone)
+    if (a->m_free_arena == cArenaTypeNone)
         a->m_free_arena = saved;
     else
     {
         u16 index = a->m_free_arena;
-        while (a->m_arenas[index].m_next != cArenaIndexNone)
+        while (a->m_arenas[index].m_next != cArenaTypeNone)
             index = a->m_arenas[index].m_next;
         a->m_arenas[index].m_next = saved;
     }
@@ -178,8 +178,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(a->m_num_region_configs > 0);
             CHECK_EQUAL((s8)24, a->m_min_region_sizeshift);
             CHECK_EQUAL((s8)15, a->m_arena_size_sizeshift);
-            CHECK_EQUAL((u64)pool_size * cArenaPoolCount, a->m_arena_memory_size);
-            CHECK_EQUAL((u32)cArenaPoolCount, a->m_num_arenas);
+            CHECK_EQUAL((u64)pool_size * cArenaTypeCount, a->m_arena_memory_size);
+            CHECK_EQUAL((u32)cArenaTypeCount, a->m_num_arenas);
             CHECK_EQUAL((u16)0, a->m_free_arena);
             CHECK_TRUE((byte*)a == a->m_config_memory_base);
             CHECK_TRUE((byte*)a->m_chunk_config_array == (byte*)(a + 1));
@@ -264,16 +264,16 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             }
             for (u32 i = 0; i < a->m_num_bin_configs; ++i)
                 CHECK_EQUAL((u32)0xffffffff, a->m_cached_o_blocks_per_bin_index[i]);
-            for (u32 i = 0; i < cArenaPoolCount; ++i)
+            for (u32 i = 0; i < cArenaTypeCount; ++i)
             {
                 const arena_pool_t& pool = a->m_arenas[i];
                 CHECK_EQUAL((u16)i, pool.m_index);
                 CHECK_EQUAL((u32)0, pool.m_cursor);
                 CHECK_EQUAL((u8)0xff, pool.m_type);
-                CHECK_EQUAL((u16)cArenaIndexNone, a->m_active_arenas[i]);
+                CHECK_EQUAL((u16)cArenaTypeNone, a->m_active_arenas[i]);
                 CHECK_EQUAL((u32)0, pool.m_committed_pages);
                 CHECK_EQUAL((u32)0xffffffff, pool.m_free_list);
-                CHECK_EQUAL((u16)(i + 1 < cArenaPoolCount ? i + 1 : cArenaIndexNone), pool.m_next);
+                CHECK_EQUAL((u16)(i + 1 < cArenaTypeCount ? i + 1 : cArenaTypeNone), pool.m_next);
             }
 
             shutdown(a);
@@ -349,39 +349,39 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         {
             alloc_config_t configs[114] = {{0, 24, 14, 11}, {1, 24, 14, 10}};
             const u64 size = (u64)1 << 24;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, nullptr, 1, 8, 8, 2));
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 0, 8, 8, 2));
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 58, 8, 8, 2));
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 114, 8, 8, 4));
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 16, 8, 2));
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 16, 2));
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 3));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, nullptr, 1, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 0, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 58, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 114, 8, 8, 4));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 16, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 16, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 3));
             configs[1].m_alloc_size_index = 0;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_alloc_size_index = 2;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_alloc_size_index = 1;
             configs[1].m_region_size_shift = 32;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_region_size_shift = 24;
             configs[1].m_chunk_size_shift = 32;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_chunk_size_shift = 14;
             configs[1].m_item_cap_shift = 32;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_item_cap_shift = 13;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_item_cap_shift = 10;
             configs[1].m_region_size_shift = 23;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_region_size_shift = 24;
             configs[1].m_chunk_size_shift = v_alloc_get_page_size_shift() - 1;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_chunk_size_shift = 25;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
             configs[1].m_region_size_shift = 28;
             configs[1].m_chunk_size_shift = 16;
-            CHECK_NULL(create_allocator(size, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2));
+            CHECK_NULL(create_allocator(size, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2));
         }
 
         UNITTEST_TEST(bin_configuration_redirects_to_same_or_larger_class)
@@ -400,7 +400,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             configs[8].m_chunk_size_shift = 16;
             configs[8].m_item_cap_shift = 6;
 
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, DARRAYSIZE(configs), 8, 8, 4);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, DARRAYSIZE(configs), 8, 8, 4);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -438,7 +438,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             for (u32 D = 2; D <= 4; D += 2)
             {
                 const u32 boundary_index = 11 * D;
-                allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, boundary_index + 1, 8, 8, D);
+                allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, boundary_index + 1, 8, 8, D);
                 CHECK_TRUE(a != nullptr);
                 if (a != nullptr)
                 {
@@ -447,9 +447,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     shutdown(a);
                 }
 
-                CHECK_NULL(create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, boundary_index + 2, 8, 8, D));
+                CHECK_NULL(create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, boundary_index + 2, 8, 8, D));
                 configs[boundary_index + 1].m_chunk_size_shift = 15;
-                a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, boundary_index + 2, 8, 8, D);
+                a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, boundary_index + 2, 8, 8, D);
                 CHECK_TRUE(a != nullptr);
                 if (a != nullptr)
                 {
@@ -464,7 +464,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(bin_capacity_supports_maximum_bitmap_size)
         {
             const alloc_config_t config[] = {{0, 24, 15, 12}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -491,7 +491,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             for (u32 D = 2; D <= 4; D += 2)
             {
                 const u32 count = D * 28 + 1;
-                allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, count, 8, 8, D);
+                allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, count, 8, 8, D);
                 CHECK_TRUE(a != nullptr);
                 if (a == nullptr)
                     continue;
@@ -513,7 +513,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 shutdown(a);
             }
 
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, 1, 8, 8, 4);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, 1, 8, 8, 4);
             CHECK_TRUE(a != nullptr);
             if (a != nullptr)
             {
@@ -531,7 +531,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
 
             for (u32 D = 2; D <= 4; D += 2)
             {
-                allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, D * 28 + 1, 8, 8, D);
+                allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, D * 28 + 1, 8, 8, D);
                 CHECK_TRUE(a != nullptr);
                 if (a == nullptr)
                     continue;
@@ -564,7 +564,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
 
             const u64   page_size      = v_alloc_get_page_size();
             const u64   config_arrays  = 256 * (sizeof(chunk_config_t) + sizeof(region_config_t) + sizeof(bin_config_t));
-            const u64   initial_commit = (sizeof(allocator_t) + config_arrays + cArenaPoolCount * sizeof(arena_pool_t) + 32 * 32 + page_size - 1) & ~(page_size - 1);
+            const u64   initial_commit = (sizeof(allocator_t) + config_arrays + cArenaTypeCount * sizeof(arena_pool_t) + 32 * 32 + page_size - 1) & ~(page_size - 1);
             const u64   lookup_count   = initial_commit / sizeof(u32) + 1;
             allocator_t* a = initialize_test(lookup_count << 24, 32768);
             CHECK_TRUE(a != nullptr);
@@ -587,7 +587,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 configs[i] = {(u8)i, region_shift, chunk_shift, (u8)(i / 80)};
             }
 
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, DARRAYSIZE(configs), 8, 8, 4);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, DARRAYSIZE(configs), 8, 8, 4);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -629,7 +629,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_EQUAL(large_offset, a->m_o_region_lookup_array[1]);
                 CHECK_EQUAL(large_offset, a->m_o_region_lookup_array[2]);
                 CHECK_EQUAL(last_offset, a->m_o_region_lookup_array[3]);
-                CHECK_EQUAL((u8)cNodeArenaIndex, pool_for(a, node_at(a, first->m_o_node)).m_type);
+                CHECK_EQUAL((u8)cArenaTypeNode, pool_for(a, node_at(a, first->m_o_node)).m_type);
                 CHECK_EQUAL(first_offset, node_at(a, first->m_o_node)->m_o_object);
                 CHECK_EQUAL((u8)cNodeObjectRegion, region_info_for(a, first).m_object_kind);
                 CHECK_EQUAL(last->m_o_node, a->m_active_o_region_per_region_index[small_config]);
@@ -687,7 +687,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(region_slot_capacity_limits)
         {
             const alloc_config_t configs[] = {{0, 24, 24, 0}, {1, 25, 14, 0}};
-            allocator_t* a = create_allocator((u64)3 << 24, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)3 << 24, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -705,7 +705,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(region_slot_pop_reports_exhaustion_and_reuses_slots)
         {
             const alloc_config_t config[] = {{0, 24, 23, 0}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -744,8 +744,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (a == nullptr)
                 return;
 
-            void* keep = ntest::arena_pool_allocate(a, cArrayArena4096B);
-            u32* slots = (u32*)ntest::arena_pool_allocate(a, cArrayArena4096B);
+            void* keep = ntest::arena_pool_allocate(a, cArenaTypeArray4096B);
+            u32* slots = (u32*)ntest::arena_pool_allocate(a, cArenaTypeArray4096B);
             CHECK_TRUE(slots != nullptr);
             if (slots != nullptr)
             {
@@ -777,9 +777,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (a == nullptr)
                 return;
             const u8 config = a->m_bin_config_array[0].m_region_cfg_index;
-            void* keep = ntest::arena_pool_allocate(a, cRegionArenaIndex);
+            void* keep = ntest::arena_pool_allocate(a, cArenaTypeRegion);
             const u16 saved = a->m_free_arena;
-            a->m_free_arena = cArenaIndexNone;
+            a->m_free_arena = cArenaTypeNone;
             test_panic_scope_t panic_scope;
 #ifndef _NO_EXCEPTIONS
             CHECK_THROW(ntest::create_region(a, config), test_panic_exception_t);
@@ -801,7 +801,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(creates_chunks_and_blocks_in_active_region)
         {
             const alloc_config_t configs[] = {{0, 24, 23, 7}, {1, 24, 23, 6}};
-            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -812,8 +812,8 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(older != nullptr && region != nullptr);
             if (older != nullptr && region != nullptr)
             {
-                void* keep = ntest::arena_pool_allocate(a, cArrayArena16B);
-                u64* recycled = (u64*)ntest::arena_pool_allocate(a, cArrayArena16B);
+                void* keep = ntest::arena_pool_allocate(a, cArenaTypeArray16B);
+                u64* recycled = (u64*)ntest::arena_pool_allocate(a, cArenaTypeArray16B);
                 CHECK_TRUE(recycled != nullptr);
                 if (recycled != nullptr)
                 {
@@ -841,10 +841,10 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                         CHECK_EQUAL((u32)0xffffffff, chunk->m_o_tags);
                         CHECK_EQUAL(region_offset, chunk->m_o_region);
                         CHECK_EQUAL((u32)0xffffffff, node_at(a, chunk->m_o_node)->m_o_next);
-                        CHECK_EQUAL((u8)cNodeArenaIndex, pool_for(a, node_at(a, chunk->m_o_node)).m_type);
+                        CHECK_EQUAL((u8)cArenaTypeNode, pool_for(a, node_at(a, chunk->m_o_node)).m_type);
                         CHECK_EQUAL(chunk_offset, node_at(a, chunk->m_o_node)->m_o_object);
                         CHECK_EQUAL(chunk_offset, slots[0]);
-                        CHECK_EQUAL((u8)cChunkArenaIndex, pool_for(a, a->m_arena_memory_base + slots[0]).m_type);
+                        CHECK_EQUAL((u8)cArenaTypeChunk, pool_for(a, a->m_arena_memory_base + slots[0]).m_type);
                         CHECK_EQUAL((u32)0xffffffff, a->m_active_o_chunks_per_bin_index[0]);
                         CHECK_EQUAL(chunk->m_o_node, a->m_empty_o_chunks_per_chunk_config_index[0]);
                         CHECK_EQUAL((u16)1, region->m_count);
@@ -882,11 +882,11 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                             CHECK_EQUAL((u8)cNodeObjectBlock, block_info_for(a, block).m_object_kind);
                             CHECK_EQUAL((u32)1, block->m_pages);
                             CHECK_EQUAL(region_offset, block->m_o_region);
-                            CHECK_EQUAL((u8)cNodeArenaIndex, pool_for(a, node_at(a, block->m_o_node)).m_type);
+                            CHECK_EQUAL((u8)cArenaTypeNode, pool_for(a, node_at(a, block->m_o_node)).m_type);
                             CHECK_EQUAL((u32)((byte*)block - a->m_arena_memory_base), node_at(a, block->m_o_node)->m_o_object);
                             CHECK_EQUAL((u32)((byte*)block - a->m_arena_memory_base), slots[1]);
-                            CHECK_EQUAL((u8)cBlockArenaIndex, pool_for(a, a->m_arena_memory_base + slots[1]).m_type);
-                            CHECK_EQUAL((u8)cRegionArenaIndex, pool_for(a, region).m_type);
+                            CHECK_EQUAL((u8)cArenaTypeBlock, pool_for(a, a->m_arena_memory_base + slots[1]).m_type);
+                            CHECK_EQUAL((u8)cArenaTypeRegion, pool_for(a, region).m_type);
                             CHECK_EQUAL((u16)2, region->m_count);
                             byte* block_address = a->m_memory_base + ((u64)region_info_for(a, region).m_lookup_index << a->m_min_region_sizeshift) + ((u64)block_info_for(a, block).m_slot_index << a->m_region_config_array[config].m_chunk_size_shift);
                             CHECK_TRUE(ntest::get_chunk_or_block_from_pointer(a, block_address, resolved_chunk, resolved_block));
@@ -915,7 +915,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(chunk_creation_rolls_back_when_bitmap_pool_is_full)
         {
             const alloc_config_t config[] = {{0, 24, 23, 7}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -923,9 +923,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             CHECK_TRUE(region != nullptr);
             if (region != nullptr)
             {
-                void* keep = ntest::arena_pool_allocate(a, cChunkArenaIndex);
+                void* keep = ntest::arena_pool_allocate(a, cArenaTypeChunk);
                 const u16 saved = a->m_free_arena;
-                a->m_free_arena = cArenaIndexNone;
+                a->m_free_arena = cArenaTypeNone;
                 test_panic_scope_t panic_scope;
 #ifndef _NO_EXCEPTIONS
                 CHECK_THROW(ntest::create_chunk(a, region, 0), test_panic_exception_t);
@@ -953,7 +953,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(chunk_creation_fails_when_chunk_pool_is_full)
         {
             const alloc_config_t config[] = {{0, 24, 23, 6}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -962,7 +962,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (region != nullptr)
             {
                 const u16 saved = a->m_free_arena;
-                a->m_free_arena = cArenaIndexNone;
+                a->m_free_arena = cArenaTypeNone;
                 test_panic_scope_t panic_scope;
 #ifndef _NO_EXCEPTIONS
                 CHECK_THROW(ntest::create_chunk(a, region, 0), test_panic_exception_t);
@@ -990,7 +990,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(creation_reuses_a_freed_region_slot)
         {
             const alloc_config_t config[] = {{0, 24, 23, 6}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1019,7 +1019,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(freeing_blocks_reactivates_full_region_and_reuses_slots)
         {
             const alloc_config_t config[] = {{0, 24, 23, 6}};
-            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1074,7 +1074,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(region_and_block_use_separate_arena_regions)
         {
             const alloc_config_t config[] = {{0, 24, 23, 6}};
-            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1084,7 +1084,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (region != nullptr)
             {
                 const u16 saved = a->m_free_arena;
-                a->m_free_arena = cArenaIndexNone;
+                a->m_free_arena = cArenaTypeNone;
                 test_panic_scope_t panic_scope;
 #ifndef _NO_EXCEPTIONS
                 CHECK_THROW(ntest::create_block(a, region, 0), test_panic_exception_t);
@@ -1107,7 +1107,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(freeing_block_decommits_only_its_committed_pages)
         {
             const alloc_config_t config[] = {{0, 24, 16, 6}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1141,7 +1141,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(chunk_list_and_metadata_exhaustion)
         {
             const alloc_config_t config[] = {{0, 24, 22, 12}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1150,7 +1150,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             if (region != nullptr)
             {
                 const u16 saved = a->m_free_arena;
-                a->m_free_arena = cArenaIndexNone;
+                a->m_free_arena = cArenaTypeNone;
                 test_panic_scope_t panic_scope;
 #ifndef _NO_EXCEPTIONS
                 CHECK_THROW(ntest::create_chunk(a, region, 0), test_panic_exception_t);
@@ -1176,7 +1176,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     CHECK_EQUAL(second->m_o_node, a->m_active_o_chunks_per_bin_index[0]);
                     byte* first_bitmap = a->m_arena_memory_base + first->m_o_bin1;
                     CHECK_TRUE(first_bitmap == pool_base(a, pool_for(a, first_bitmap)));
-                    CHECK_EQUAL((u8)cArrayArena512B, pool_for(a, first_bitmap).m_type);
+                    CHECK_EQUAL((u8)cArenaTypeArray512B, pool_for(a, first_bitmap).m_type);
                     CHECK_TRUE(a->m_arena_memory_base + second->m_o_bin1 == first_bitmap + 512);
                 }
             }
@@ -1186,7 +1186,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(active_chunk_list_push_pop)
         {
             const alloc_config_t configs[] = {{0, 24, 14, 1}, {1, 24, 14, 1}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1226,7 +1226,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(cached_chunks_are_indexed_by_configuration)
         {
             const alloc_config_t configs[] = {{0, 24, 14, 1}, {1, 24, 14, 2}};
-            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1279,7 +1279,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(full_region_reuses_empty_and_cached_chunks_and_reactivates)
         {
             const alloc_config_t config[] = {{0, 24, 24, 1}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1320,7 +1320,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(chunk_creation_prefers_pending_empty_chunks_over_cached_chunks)
         {
             const alloc_config_t config[] = {{0, 24, 14, 2}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1372,7 +1372,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(cached_blocks_are_indexed_by_bin)
         {
             const alloc_config_t configs[] = {{0, 24, 14, 1}, {1, 24, 14, 1}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1411,7 +1411,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(allocates_chunk_items_and_reuses_bitmap_entries)
         {
             const alloc_config_t configs[] = {{0, 24, 14, 10}, {1, 24, 14, 10}, {2, 24, 14, 10}, {3, 24, 14, 10}};
-            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaPoolCount, 32768, configs, 4, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaTypeCount, 32768, configs, 4, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1479,7 +1479,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(allocates_and_reuses_single_level_chunk_items)
         {
             const alloc_config_t config[] = {{0, 24, 14, 1}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1519,7 +1519,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(freeing_nonfull_chunk_preserves_list_order)
         {
             const alloc_config_t config[] = {{0, 24, 14, 1}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1543,7 +1543,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(maintenance_processes_pending_empty_chunks_by_configuration)
         {
             const alloc_config_t configs[] = {{0, 24, 14, 1}, {1, 24, 14, 1}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1584,7 +1584,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(maintenance_releases_unallocated_empty_chunks)
         {
             const alloc_config_t config[] = {{0, 24, 14, 1}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1609,7 +1609,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(maintenance_distributes_cache_budget_by_bin_activity)
         {
             const alloc_config_t configs[] = {{0, 24, 14, 1}, {1, 24, 14, 1}, {2, 24, 15, 1}};
-            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaPoolCount, 32768, configs, 3, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaTypeCount, 32768, configs, 3, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1653,7 +1653,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(cache_retention_is_independent_of_owner_region_activity)
         {
             const alloc_config_t config[] = {{0, 24, 14, 2}};
-            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1690,7 +1690,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(maintenance_prunes_cached_blocks_to_global_budget)
         {
             const alloc_config_t config[] = {{0, 24, 16, 6}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1726,7 +1726,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(chunk_creation_commits_every_page_before_item_allocation)
         {
             const alloc_config_t config[] = {{0, 24, 16, 1}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, config, 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, config, 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1765,7 +1765,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(chunk_item_stride_preserves_alignment)
         {
             const alloc_config_t configs[] = {{0, 24, 14, 12}, {1, 24, 14, 12}};
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, 2, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, 2, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;
@@ -1793,7 +1793,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             byte* items[8];
             for (u32 i = 0; i < 8; ++i)
             {
-                items[i] = (byte*)ntest::arena_pool_allocate(a, cArrayArena8192B);
+                items[i] = (byte*)ntest::arena_pool_allocate(a, cArenaTypeArray8192B);
                 CHECK_TRUE(items[i] != nullptr);
                 if (items[i] == nullptr)
                 {
@@ -1806,11 +1806,11 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 items[i][8191] = (byte)i;
                 CHECK_EQUAL((u32)(((i % 4 + 1) * 8192 + page_size - 1) / page_size), pool.m_committed_pages);
             }
-            CHECK_TRUE(ntest::arena_pool_allocate(a, cArrayArena8192B) == nullptr);
-            CHECK_EQUAL((u16)cArenaIndexNone, a->m_active_arenas[cArrayArena8192B]);
+            CHECK_TRUE(ntest::arena_pool_allocate(a, cArenaTypeArray8192B) == nullptr);
+            CHECK_EQUAL((u16)cArenaTypeNone, a->m_active_arenas[cArenaTypeArray8192B]);
             ntest::arena_pool_free(a, items[1]);
-            CHECK_TRUE(ntest::arena_pool_allocate(a, cArrayArena8192B) == items[1]);
-            CHECK_TRUE(ntest::arena_pool_allocate(a, cArrayArena8192B) == nullptr);
+            CHECK_TRUE(ntest::arena_pool_allocate(a, cArenaTypeArray8192B) == items[1]);
+            CHECK_TRUE(ntest::arena_pool_allocate(a, cArenaTypeArray8192B) == nullptr);
             for (u32 i = 0; i < 8; ++i)
                 ntest::arena_pool_free(a, items[i]);
             CHECK_EQUAL((u8)0xff, a->m_arenas[0].m_type);
@@ -1826,7 +1826,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 return;
             void* items[8];
             for (u32 i = 0; i < 8; ++i)
-                items[i] = ntest::arena_pool_allocate(a, cArrayArena8192B);
+                items[i] = ntest::arena_pool_allocate(a, cArenaTypeArray8192B);
             CHECK_TRUE(items[0] != nullptr && items[7] != nullptr);
             if (items[0] != nullptr && items[7] != nullptr)
             {
@@ -1838,10 +1838,10 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                     ntest::arena_pool_free(a, items[i]);
                 CHECK_EQUAL((u8)0xff, older->m_type);
                 CHECK_EQUAL(committed, older->m_committed_pages);
-                CHECK_TRUE(ntest::arena_pool_allocate(a, cArrayArena8192B) == items[4]);
-                void* block = ntest::arena_pool_allocate(a, cBlockArenaIndex);
+                CHECK_TRUE(ntest::arena_pool_allocate(a, cArenaTypeArray8192B) == items[4]);
+                void* block = ntest::arena_pool_allocate(a, cArenaTypeBlock);
                 CHECK_TRUE(block == pool_base(a, *older));
-                CHECK_EQUAL((u8)cBlockArenaIndex, older->m_type);
+                CHECK_EQUAL((u8)cArenaTypeBlock, older->m_type);
                 CHECK_EQUAL(committed, older->m_committed_pages);
             }
             shutdown(a);
@@ -1858,7 +1858,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             u32 count = 0;
             for (; count < DARRAYSIZE(items); ++count)
             {
-                items[count] = ntest::arena_pool_allocate(a, cArrayArena8192B);
+                items[count] = ntest::arena_pool_allocate(a, cArenaTypeArray8192B);
                 CHECK_TRUE(items[count] != nullptr);
                 if (items[count] == nullptr)
                     break;
@@ -1868,9 +1868,9 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
                 CHECK_TRUE(&pool_for(a, items[1024]) == &a->m_arenas[256]);
                 ntest::arena_pool_free(a, items[1024]);
                 CHECK_EQUAL((u16)256, a->m_free_arena);
-                void* block = ntest::arena_pool_allocate(a, cBlockArenaIndex);
+                void* block = ntest::arena_pool_allocate(a, cArenaTypeBlock);
                 CHECK_TRUE(block == pool_base(a, a->m_arenas[256]));
-                CHECK_EQUAL((u8)cBlockArenaIndex, a->m_arenas[256].m_type);
+                CHECK_EQUAL((u8)cArenaTypeBlock, a->m_arenas[256].m_type);
                 if (block != nullptr)
                     ntest::arena_pool_free(a, block);
                 --count;
@@ -1883,7 +1883,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
         UNITTEST_TEST(arena_pool_count_limit)
         {
             const u32 region_size = 32768;
-            const u32 limit = cArenaCountLimit;
+            const u32 limit = cArenaTypeCountLimit;
             CHECK_TRUE(create_allocator((u64)1 << 24, limit * region_size, region_size, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2) == nullptr);
             CHECK_TRUE(create_allocator((u64)1 << 24, (limit + 1) * region_size, region_size, s_test_configs, DARRAYSIZE(s_test_configs), 8, 8, 2) == nullptr);
 
@@ -1894,15 +1894,15 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             const u16 last = (u16)(limit - 2);
             CHECK_EQUAL((u32)(limit - 1), a->m_num_arenas);
             CHECK_EQUAL(last, a->m_arenas[last].m_index);
-            CHECK_EQUAL((u16)cArenaIndexNone, a->m_arenas[last].m_next);
-            a->m_arenas[last - 1].m_next = cArenaIndexNone;
+            CHECK_EQUAL((u16)cArenaTypeNone, a->m_arenas[last].m_next);
+            a->m_arenas[last - 1].m_next = cArenaTypeNone;
             const u16 saved = a->m_free_arena;
             a->m_free_arena = last;
-            void* item = ntest::arena_pool_allocate(a, cBlockArenaIndex);
+            void* item = ntest::arena_pool_allocate(a, cArenaTypeBlock);
             CHECK_TRUE(item == a->m_arena_memory_base + (u64)last * region_size);
             if (item != nullptr)
             {
-                CHECK_EQUAL(last, a->m_active_arenas[cBlockArenaIndex]);
+                CHECK_EQUAL(last, a->m_active_arenas[cArenaTypeBlock]);
                 ntest::arena_pool_free(a, item);
                 CHECK_EQUAL(last, a->m_free_arena);
             }
@@ -1921,7 +1921,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             void* item = nullptr;
             for (u32 i = 0; i < count; ++i)
             {
-                item = ntest::arena_pool_allocate(a, cArrayArena8B);
+                item = ntest::arena_pool_allocate(a, cArenaTypeArray8B);
                 if (item == nullptr)
                     break;
             }
@@ -1976,7 +1976,7 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             for (u32 i = 0; i <= block_bin_index; ++i)
                 configs[i] = {block_bin_index, 24, 23, 0};
 
-            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaPoolCount, 32768, configs, block_bin_index + 1, 8, 8, 2);
+            allocator_t* a = create_allocator((u64)1 << 24, 32768 * cArenaTypeCount, 32768, configs, block_bin_index + 1, 8, 8, 2);
             CHECK_TRUE(a != nullptr);
             if (a == nullptr)
                 return;

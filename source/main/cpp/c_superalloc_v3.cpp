@@ -144,11 +144,11 @@ namespace ncore
         {
             switch (type)
             {
-                case cChunkArenaIndex: return (u16)s_align_up<u64>(sizeof(chunk_t), 8);
-                case cRegionArenaIndex: return (u16)s_align_up<u64>(sizeof(region_t), 4);
-                case cBlockArenaIndex: return (u16)s_align_up<u64>(sizeof(block_t), 4);
-                case cNodeArenaIndex: return (u16)s_align_up<u64>(sizeof(node_t), 4);
-                default: ASSERT(type >= cArrayArena8B && type <= cArrayArena8192B); return (u16)((u32)1 << (type - cArrayArena8B + 3));
+                case cArenaTypeChunk: return (u16)s_align_up<u64>(sizeof(chunk_t), 8);
+                case cArenaTypeRegion: return (u16)s_align_up<u64>(sizeof(region_t), 4);
+                case cArenaTypeBlock: return (u16)s_align_up<u64>(sizeof(block_t), 4);
+                case cArenaTypeNode: return (u16)s_align_up<u64>(sizeof(node_t), 4);
+                default: ASSERT(type >= cArenaTypeArray8B && type <= cArenaTypeArray8192B); return (u16)((u32)1 << (type - cArenaTypeArray8B + 3));
             }
         }
 
@@ -158,9 +158,9 @@ namespace ncore
         {
             arena_pool_t& arena = a->m_arenas[index];
             u16&          head  = a->m_active_arenas[arena.m_type];
-            arena.m_prev        = cArenaIndexNone;
+            arena.m_prev        = cArenaTypeNone;
             arena.m_next        = head;
-            if (head != cArenaIndexNone)
+            if (head != cArenaTypeNone)
                 a->m_arenas[head].m_prev = index;
             head = index;
         }
@@ -168,24 +168,24 @@ namespace ncore
         static void s_arena_pool_remove_available(allocator_t* a, u16 index)
         {
             arena_pool_t& arena = a->m_arenas[index];
-            if (arena.m_prev == cArenaIndexNone)
+            if (arena.m_prev == cArenaTypeNone)
                 a->m_active_arenas[arena.m_type] = arena.m_next;
             else
                 a->m_arenas[arena.m_prev].m_next = arena.m_next;
-            if (arena.m_next != cArenaIndexNone)
+            if (arena.m_next != cArenaTypeNone)
                 a->m_arenas[arena.m_next].m_prev = arena.m_prev;
-            arena.m_next = arena.m_prev = cArenaIndexNone;
+            arena.m_next = arena.m_prev = cArenaTypeNone;
         }
 
         static void* s_arena_pool_allocate(allocator_t* a, u32 type)
         {
-            ASSERT(type < cArenaPoolCount);
+            ASSERT(type < cArenaTypeCount);
             u16        index     = a->m_active_arenas[type];
-            const bool activated = index == cArenaIndexNone;
+            const bool activated = index == cArenaTypeNone;
             if (activated)
             {
                 index = a->m_free_arena;
-                if (index == cArenaIndexNone)
+                if (index == cArenaTypeNone)
                     return nullptr;
                 arena_pool_t& unused     = a->m_arenas[index];
                 a->m_free_arena          = unused.m_next;
@@ -195,7 +195,7 @@ namespace ncore
                 unused.m_count           = 0;
                 unused.m_free_list       = 0xffffffffu;
                 unused.m_cursor          = 0;
-                unused.m_next = unused.m_prev = cArenaIndexNone;
+                unused.m_next = unused.m_prev = cArenaTypeNone;
             }
 
             arena_pool_t* arena = &a->m_arenas[index];
@@ -237,7 +237,7 @@ namespace ncore
             arena_pool_t* arena = &a->m_arenas[index];
             byte*         base  = s_arena_pool_memory_base(a, arena);
             ASSERT(((uint_t)ptr & 0x3) == 0);
-            ASSERT(arena->m_type < cArenaPoolCount && arena->m_count > 0);
+            ASSERT(arena->m_type < cArenaTypeCount && arena->m_count > 0);
             ASSERT(((byte*)ptr - base) % arena->m_allocation_size == 0 && (byte*)ptr < base + arena->m_cursor);
             const bool was_full = arena->m_count == arena->m_capacity;
             --arena->m_count;
@@ -247,7 +247,7 @@ namespace ncore
                     s_arena_pool_remove_available(a, index);
                 arena->m_type   = 0xff;
                 arena->m_next   = a->m_free_arena;
-                arena->m_prev   = cArenaIndexNone;
+                arena->m_prev   = cArenaTypeNone;
                 a->m_free_arena = index;
                 return;
             }
@@ -336,13 +336,13 @@ namespace ncore
             const u64 pool_total         = arena_size;
             const u64 arena_region_pages = ((u64)arena_region_size + page_size - 1) / page_size;
             if (managed_size < min_region_size || managed_size > cMaxManagedSize || (managed_size & (min_region_size - 1)) != 0 || (u64)(uint_t)managed_size != managed_size || arena_region_size < 8192 || arena_region_size < page_size ||
-                arena_region_size > ((u32)1 << c64MiB) || arena_region_pages > 0xffffu || arena_region_size < s_arena_pool_allocation_size(cChunkArenaIndex) || arena_region_size < s_arena_pool_allocation_size(cRegionArenaIndex) ||
-                arena_region_size < s_arena_pool_allocation_size(cBlockArenaIndex) || arena_region_size < s_arena_pool_allocation_size(cNodeArenaIndex) || (arena_region_size & (arena_region_size - 1)) != 0 || arena_size < arena_region_size ||
+                arena_region_size > ((u32)1 << c64MiB) || arena_region_pages > 0xffffu || arena_region_size < s_arena_pool_allocation_size(cArenaTypeChunk) || arena_region_size < s_arena_pool_allocation_size(cArenaTypeRegion) ||
+                arena_region_size < s_arena_pool_allocation_size(cArenaTypeBlock) || arena_region_size < s_arena_pool_allocation_size(cArenaTypeNode) || (arena_region_size & (arena_region_size - 1)) != 0 || arena_size < arena_region_size ||
                 (arena_size & (arena_region_size - 1)) != 0 || (u64)(uint_t)pool_total != pool_total)
                 return nullptr;
 
             const u32 arena_count = arena_size / arena_region_size;
-            if (arena_count >= cArenaCountLimit)
+            if (arena_count >= cArenaTypeCountLimit)
                 return nullptr;
             const u64 lookup_count = managed_size >> c16MiB;
             if (lookup_count > 0xffffffffu / sizeof(u32))
@@ -454,7 +454,7 @@ namespace ncore
 
             g_memory_fill(a->m_o_region_lookup_array, 0xffffffffu, sizeof(u32) * lookup_count);
 
-            g_memory_fill(a->m_active_arenas, 0xffffffffu, sizeof(u16) * cArenaPoolCount);
+            g_memory_fill(a->m_active_arenas, 0xffffffffu, sizeof(u16) * cArenaTypeCount);
 
             for (u32 i = 0; i < arena_count; ++i)
             {
@@ -466,8 +466,8 @@ namespace ncore
                 pool.m_count           = 0;
                 pool.m_capacity        = 0;
                 pool.m_index           = (u16)i;
-                pool.m_next            = i + 1 < arena_count ? (u16)(i + 1) : cArenaIndexNone;
-                pool.m_prev            = cArenaIndexNone;
+                pool.m_next            = i + 1 < arena_count ? (u16)(i + 1) : cArenaTypeNone;
+                pool.m_prev            = cArenaTypeNone;
                 pool.m_cursor          = 0;
             }
 
@@ -547,10 +547,10 @@ namespace ncore
             return node->m_region;
         }
 
-        static chunk_t*  s_allocate_chunk_struct(allocator_t* a) { return (chunk_t*)s_arena_pool_allocate(a, cChunkArenaIndex); }
-        static block_t*  s_allocate_block_struct(allocator_t* a) { return (block_t*)s_arena_pool_allocate(a, cBlockArenaIndex); }
-        static region_t* s_allocate_region_struct(allocator_t* a) { return (region_t*)s_arena_pool_allocate(a, cRegionArenaIndex); }
-        static node_t*   s_allocate_node(allocator_t* a) { return (node_t*)s_arena_pool_allocate(a, cNodeArenaIndex); }
+        static chunk_t*  s_allocate_chunk_struct(allocator_t* a) { return (chunk_t*)s_arena_pool_allocate(a, cArenaTypeChunk); }
+        static block_t*  s_allocate_block_struct(allocator_t* a) { return (block_t*)s_arena_pool_allocate(a, cArenaTypeBlock); }
+        static region_t* s_allocate_region_struct(allocator_t* a) { return (region_t*)s_arena_pool_allocate(a, cArenaTypeRegion); }
+        static node_t*   s_allocate_node(allocator_t* a) { return (node_t*)s_arena_pool_allocate(a, cArenaTypeNode); }
 
         static void* s_allocate_array(allocator_t* a, u32 size)
         {
@@ -561,17 +561,17 @@ namespace ncore
                 case 1:
                 case 2:
                 case 4:
-                case 8: return s_arena_pool_allocate(a, cArrayArena8B);
-                case 16: return s_arena_pool_allocate(a, cArrayArena16B);
-                case 32: return s_arena_pool_allocate(a, cArrayArena32B);
-                case 64: return s_arena_pool_allocate(a, cArrayArena64B);
-                case 128: return s_arena_pool_allocate(a, cArrayArena128B);
-                case 256: return s_arena_pool_allocate(a, cArrayArena256B);
-                case 512: return s_arena_pool_allocate(a, cArrayArena512B);
-                case 1024: return s_arena_pool_allocate(a, cArrayArena1024B);
-                case 2048: return s_arena_pool_allocate(a, cArrayArena2048B);
-                case 4096: return s_arena_pool_allocate(a, cArrayArena4096B);
-                case 8192: return s_arena_pool_allocate(a, cArrayArena8192B);
+                case 8: return s_arena_pool_allocate(a, cArenaTypeArray8B);
+                case 16: return s_arena_pool_allocate(a, cArenaTypeArray16B);
+                case 32: return s_arena_pool_allocate(a, cArenaTypeArray32B);
+                case 64: return s_arena_pool_allocate(a, cArenaTypeArray64B);
+                case 128: return s_arena_pool_allocate(a, cArenaTypeArray128B);
+                case 256: return s_arena_pool_allocate(a, cArenaTypeArray256B);
+                case 512: return s_arena_pool_allocate(a, cArenaTypeArray512B);
+                case 1024: return s_arena_pool_allocate(a, cArenaTypeArray1024B);
+                case 2048: return s_arena_pool_allocate(a, cArenaTypeArray2048B);
+                case 4096: return s_arena_pool_allocate(a, cArenaTypeArray4096B);
+                case 8192: return s_arena_pool_allocate(a, cArenaTypeArray8192B);
                 default: ASSERT(size <= 8192); break;
             }
             return nullptr;
@@ -1339,8 +1339,8 @@ namespace ncore
             ASSERT(object_in_pool < pool.m_cursor);
             ASSERT(object_in_pool % pool.m_allocation_size == 0);
 
-            ASSERT(pool.m_type == cChunkArenaIndex || pool.m_type == cBlockArenaIndex);
-            if (pool.m_type == cBlockArenaIndex)
+            ASSERT(pool.m_type == cArenaTypeChunk || pool.m_type == cArenaTypeBlock);
+            if (pool.m_type == cArenaTypeBlock)
             {
                 block_t*            candidate = s_block_from_offset(a, object_offset);
                 const block_info_t& info      = s_block_info(a, candidate);
@@ -1487,6 +1487,14 @@ namespace ncore
             bool                get_chunk_or_block_from_pointer(allocator_t* a, const void* ptr, chunk_t*& chunk, block_t*& block) { return s_get_chunk_or_block_from_pointer(a, ptr, chunk, block); }
             void                maintain(allocator_t* a, u32 cached_byte_budget) { s_allocator_maintain(a, cached_byte_budget); }
         }  // namespace ntest
+
+        u32 get_size(allocator_t* a, void* ptr)
+        {
+            // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
+            // - Find the slot holding the item and determine its type from its metadata pool index
+            // - Retrieve the size for the item from the chunk's metadata array or from the block structure if applicable
+            return 0;
+        }
 
         void set_tag(allocator_t* a, void* ptr, u32 assoc)
         {
