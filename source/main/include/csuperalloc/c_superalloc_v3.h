@@ -230,7 +230,7 @@ namespace ncore
         // Creation can still fail for invalid size/pool arguments or memory
         // reservation/commit failures.
         allocator_t* create_allocator(u64 managed_size, u32 arena_size, u32 arena_region_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
-        
+
         // A successful shutdown invalidates the allocator pointer. If shutdown fails,
         // the allocator remains valid only for retrying shutdown.
         void shutdown(allocator_t* allocator);
@@ -243,9 +243,9 @@ namespace ncore
         // Allocator API
         void* allocate(allocator_t* a, u32 size);
         void  deallocate(allocator_t* a, void* item);
-        u32   get_size(allocator_t* a, void* ptr);
-        void  set_tag(allocator_t* a, void* ptr, u32 assoc);
-        u32   get_tag(allocator_t* a, void* ptr);
+        bool  get_size(allocator_t* a, void* ptr, u32& size);
+        bool  set_tag(allocator_t* a, void* ptr, u32 assoc);
+        bool  get_tag(allocator_t* a, void* ptr, u32& tag);
 
         namespace ntest
         {

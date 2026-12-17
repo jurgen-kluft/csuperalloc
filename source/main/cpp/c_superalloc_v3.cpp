@@ -942,14 +942,11 @@ namespace ncore
             if (shift > 6)
             {
                 bin1 = s_allocate_array(a, (u32)1 << (shift - 3));
-                if (bin1 == nullptr)
-                {
-                    s_free_node(a, node);
-                    s_free_chunk_struct(a, chunk);
-                    PANICS("Failed to allocate v3 chunk bitmap");
-                    return nullptr;
-                }
             }
+
+            // tags (an array of u32), one tag for each item
+            void* tags      = s_allocate_array(a, (u32)1 << shift);
+            chunk->m_o_tags = s_array_to_offset(a, tags);
 
             const s32 slot_index = s_region_pop_slot(a, region);
             ASSERT(slot_index >= 0);
@@ -1065,6 +1062,8 @@ namespace ncore
         {
             if (chunk->m_o_bin1 != 0xffffffffu)
                 s_free_array(a, s_array_from_offset(a, chunk->m_o_bin1));
+            if (chunk->m_o_tags != 0xffffffffu)
+                s_free_array(a, s_array_from_offset(a, chunk->m_o_tags));
             s_region_release_slot(a, region, s_chunk_info(a, chunk).m_slot_index);
             s_free_node(a, s_node_from_offset(a, chunk->m_o_node));
             s_free_chunk_struct(a, chunk);
@@ -1488,46 +1487,96 @@ namespace ncore
             void                maintain(allocator_t* a, u32 cached_byte_budget) { s_allocator_maintain(a, cached_byte_budget); }
         }  // namespace ntest
 
-        u32 get_size(allocator_t* a, void* ptr)
+        bool get_size(allocator_t* a, void* ptr, u32& size)
         {
-            // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
-            // - Find the slot holding the item and determine its type from its metadata pool index
-            // - Retrieve the size for the item from the chunk's metadata array or from the block structure if applicable
             if (a == nullptr || ptr == nullptr)
-                return 0;
+                return false;
 
             chunk_t* chunk = nullptr;
             block_t* block = nullptr;
             if (!s_get_chunk_or_block_from_pointer(a, ptr, chunk, block))
-                return 0;
+                return false;
 
-            u32 item_size = 0;
+            size = 0;
             if (chunk != nullptr)
             {
-                node_t* node = s_node_from_offset(a, chunk->m_o_node);
-                item_size    = s_item_size_for_bin(node->m_chunk.m_bin_index, a->m_size_class_divisor);
+                size = chunk->m_item_size;
+                return true;
+            }
+            if (block != nullptr)
+            {
+                size = block->m_pages << a->m_page_sizeshift;
+                return true;
+            }
+            return false;
+        }
+
+        bool set_tag(allocator_t* a, void* ptr, u32 assoc)
+        {
+            if (a == nullptr || ptr == nullptr)
+                return false;
+
+            chunk_t* chunk = nullptr;
+            block_t* block = nullptr;
+            if (!s_get_chunk_or_block_from_pointer(a, ptr, chunk, block))
+                return false;
+
+            if (chunk != nullptr)
+            {
+                if (chunk->m_o_tags != 0xffffffff)
+                {
+                    ASSERT(chunk->m_item_count > 0);
+                    const u32 item_size     = chunk->m_item_size;
+                    region_t* region        = s_region_from_offset(a, chunk->m_o_region);
+                    byte*     chunk_address = s_region_slot_address(a, region, s_chunk_info(a, chunk).m_slot_index);
+                    ASSERT((uint_t)ptr >= (uint_t)chunk_address);
+                    const u32 offset = (u32)((uint_t)ptr - (uint_t)chunk_address);
+                    const u32 index  = (u32)(offset / item_size);
+                    u32*      tags   = s_array_from_offset(a, chunk->m_o_tags);
+                    tags[index]      = assoc;
+                    return true;
+                }
             }
             else if (block != nullptr)
             {
-                item_size = block->m_pages << a->m_page_sizeshift;
+                block->m_tag = assoc;
+                return true;
+            }
+            return false;
+        }
+
+        bool get_tag(allocator_t* a, void* ptr, u32& tag)
+        {
+            if (a == nullptr || ptr == nullptr)
+                return false;
+
+            chunk_t* chunk = nullptr;
+            block_t* block = nullptr;
+            if (!s_get_chunk_or_block_from_pointer(a, ptr, chunk, block))
+                return false;
+
+            tag = 0;
+            if (chunk != nullptr)
+            {
+                if (chunk->m_o_tags != 0xffffffff)
+                {
+                    ASSERT(chunk->m_item_count > 0);
+                    const u32 item_size     = chunk->m_item_size;
+                    region_t* region        = s_region_from_offset(a, chunk->m_o_region);
+                    byte*     chunk_address = s_region_slot_address(a, region, s_chunk_info(a, chunk).m_slot_index);
+                    ASSERT((uint_t)ptr >= (uint_t)chunk_address);
+                    const u32  offset = (u32)((uint_t)ptr - (uint_t)chunk_address);
+                    const u32  index  = (u32)(offset / item_size);
+                    const u32* tags   = s_array_from_offset(a, chunk->m_o_tags);
+                    tag               = tags[index];
+                }
+            }
+            else if (block != nullptr)
+            {
+                tag = block->m_tag;
             }
 
-            return item_size;
-        }
-
-        void set_tag(allocator_t* a, void* ptr, u32 assoc)
-        {
-            // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
-            // - Find the slot holding the item and determine its type from its metadata pool index
-            // - Set the tag for the item in the chunk's metadata array or on the block structure if applicable
-        }
-
-        u32 get_tag(allocator_t* a, void* ptr)
-        {
-            // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
-            // - Find the slot holding the item and determine its type from its metadata pool index
-            // - Retrieve the tag for the item from the chunk's metadata array or from the block structure if applicable
-            return 0;
+            return true;
         }
 
     }  // namespace nsuperallocv3

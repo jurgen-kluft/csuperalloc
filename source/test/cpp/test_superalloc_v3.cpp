@@ -1945,6 +1945,74 @@ UNITTEST_SUITE_BEGIN(superalloc_v3)
             }
         }
 
+        UNITTEST_TEST(get_size_reports_chunk_item_sizes)
+        {
+            allocator_t* a = initialize_test((u64)1 << 24, 32768);
+            CHECK_TRUE(a != nullptr);
+            if (a == nullptr)
+                return;
+
+            byte* first = (byte*)allocate(a, 8);
+            byte* rounded = (byte*)allocate(a, 17);
+            CHECK_TRUE(first != nullptr && rounded != nullptr);
+            if (first != nullptr && rounded != nullptr)
+            {
+                u32 size = 0;
+                CHECK_TRUE(get_size(a, first, size));
+                CHECK_EQUAL((u32)8, size);
+                CHECK_TRUE(get_size(a, rounded, size));
+                CHECK_EQUAL((u32)24, size);
+                size = 0;
+                CHECK_TRUE(get_size(a, rounded + 1, size));
+                CHECK_EQUAL((u32)24, size);
+            }
+            deallocate(a, first);
+            deallocate(a, rounded);
+            shutdown(a);
+        }
+
+        UNITTEST_TEST(get_size_reports_block_pages_and_rejects_invalid_pointers)
+        {
+            const alloc_config_t configs[] = {{0, 24, 23, 0}};
+            allocator_t* a = create_allocator((u64)2 << 24, 32768 * cArenaTypeCount, 32768, configs, DARRAYSIZE(configs), 8, 8, 2);
+            CHECK_TRUE(a != nullptr);
+            if (a == nullptr)
+                return;
+
+            const u32 sentinel = 0x12345678;
+            u32 size = sentinel;
+            CHECK_FALSE(get_size(nullptr, a->m_memory_base, size));
+            CHECK_EQUAL(sentinel, size);
+            CHECK_FALSE(get_size(a, nullptr, size));
+            CHECK_EQUAL(sentinel, size);
+            CHECK_FALSE(get_size(a, &size, size));
+            CHECK_EQUAL(sentinel, size);
+            CHECK_FALSE(get_size(a, a->m_memory_base, size));
+            CHECK_EQUAL(sentinel, size);
+            CHECK_FALSE(get_size(a, a->m_memory_base + ((u64)1 << 24), size));
+            CHECK_EQUAL(sentinel, size);
+
+            byte* block = (byte*)allocate(a, 8);
+            CHECK_TRUE(block != nullptr);
+            if (block != nullptr)
+            {
+                const u32 page_size = v_alloc_get_page_size();
+                CHECK_TRUE(get_size(a, block, size));
+                CHECK_EQUAL(page_size, size);
+                size = 0;
+                CHECK_TRUE(get_size(a, block + page_size - 1, size));
+                CHECK_EQUAL(page_size, size);
+
+                size = sentinel;
+                CHECK_FALSE(get_size(a, block + page_size, size));
+                CHECK_EQUAL(sentinel, size);
+                CHECK_FALSE(get_size(a, a->m_memory_base + ((u64)1 << 23), size));
+                CHECK_EQUAL(sentinel, size);
+                deallocate(a, block);
+            }
+            shutdown(a);
+        }
+
         UNITTEST_TEST(allocates_and_deallocates_chunk_items)
         {
             allocator_t* a = initialize_test((u64)1 << 24, 32768);
