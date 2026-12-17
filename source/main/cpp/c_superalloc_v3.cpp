@@ -1493,7 +1493,26 @@ namespace ncore
             // - Determine region the item belongs to, using allocator->m_o_region_lookup_array[item_address >> region_shift]
             // - Find the slot holding the item and determine its type from its metadata pool index
             // - Retrieve the size for the item from the chunk's metadata array or from the block structure if applicable
-            return 0;
+            if (a == nullptr || ptr == nullptr)
+                return 0;
+
+            chunk_t* chunk = nullptr;
+            block_t* block = nullptr;
+            if (!s_get_chunk_or_block_from_pointer(a, ptr, chunk, block))
+                return 0;
+
+            u32 item_size = 0;
+            if (chunk != nullptr)
+            {
+                node_t* node = s_node_from_offset(a, chunk->m_o_node);
+                item_size    = s_item_size_for_bin(node->m_chunk.m_bin_index, a->m_size_class_divisor);
+            }
+            else if (block != nullptr)
+            {
+                item_size = block->m_pages << a->m_page_sizeshift;
+            }
+
+            return item_size;
         }
 
         void set_tag(allocator_t* a, void* ptr, u32 assoc)

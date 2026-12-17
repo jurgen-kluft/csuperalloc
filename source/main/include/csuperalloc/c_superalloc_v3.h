@@ -231,9 +231,6 @@ namespace ncore
         // reservation/commit failures.
         allocator_t* create_allocator(u64 managed_size, u32 arena_size, u32 arena_region_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
         
-        // Creates a tagged allocator with the same constraints as create_allocator.
-        allocator_t* create_tagged_allocator(u64 managed_size, u32 arena_size, u32 arena_region_size, const alloc_config_t* configs, u32 count, u32 minimum_size, u32 alignment, u32 D);
-
         // A successful shutdown invalidates the allocator pointer. If shutdown fails,
         // the allocator remains valid only for retrying shutdown.
         void shutdown(allocator_t* allocator);
