@@ -148,7 +148,7 @@ namespace ncore
                 case cArenaTypeRegion: return (u16)s_align_up<u64>(sizeof(region_t), 4);
                 case cArenaTypeBlock: return (u16)s_align_up<u64>(sizeof(block_t), 4);
                 case cArenaTypeNode: return (u16)s_align_up<u64>(sizeof(node_t), 4);
-                default: ASSERT(type >= cArenaTypeArray8B && type <= cArenaTypeArray8192B); return (u16)((u32)1 << (type - cArenaTypeArray8B + 3));
+                default: ASSERT(type >= cArenaTypeArray8B && type <= cArenaTypeArray16384B); return (u16)((u32)1 << (type - cArenaTypeArray8B + 3));
             }
         }
 
@@ -335,7 +335,7 @@ namespace ncore
             const u64 min_region_size    = (u64)1 << c16MiB;
             const u64 pool_total         = arena_size;
             const u64 arena_region_pages = ((u64)arena_region_size + page_size - 1) / page_size;
-            if (managed_size < min_region_size || managed_size > cMaxManagedSize || (managed_size & (min_region_size - 1)) != 0 || (u64)(uint_t)managed_size != managed_size || arena_region_size < 8192 || arena_region_size < page_size ||
+            if (managed_size < min_region_size || managed_size > cMaxManagedSize || (managed_size & (min_region_size - 1)) != 0 || (u64)(uint_t)managed_size != managed_size || arena_region_size < 65536 || arena_region_size < page_size ||
                 arena_region_size > ((u32)1 << c64MiB) || arena_region_pages > 0xffffu || arena_region_size < s_arena_pool_allocation_size(cArenaTypeChunk) || arena_region_size < s_arena_pool_allocation_size(cArenaTypeRegion) ||
                 arena_region_size < s_arena_pool_allocation_size(cArenaTypeBlock) || arena_region_size < s_arena_pool_allocation_size(cArenaTypeNode) || (arena_region_size & (arena_region_size - 1)) != 0 || arena_size < arena_region_size ||
                 (arena_size & (arena_region_size - 1)) != 0 || (u64)(uint_t)pool_total != pool_total)
@@ -554,27 +554,35 @@ namespace ncore
 
         static void* s_allocate_array(allocator_t* a, u32 size)
         {
-            // 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192
+            // 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384
             // TODO optimize this using bit manipulation (e.g., find the index using log2(size) - 3)
+            void* array = nullptr;
             switch (size)
             {
                 case 1:
                 case 2:
                 case 4:
-                case 8: return s_arena_pool_allocate(a, cArenaTypeArray8B);
-                case 16: return s_arena_pool_allocate(a, cArenaTypeArray16B);
-                case 32: return s_arena_pool_allocate(a, cArenaTypeArray32B);
-                case 64: return s_arena_pool_allocate(a, cArenaTypeArray64B);
-                case 128: return s_arena_pool_allocate(a, cArenaTypeArray128B);
-                case 256: return s_arena_pool_allocate(a, cArenaTypeArray256B);
-                case 512: return s_arena_pool_allocate(a, cArenaTypeArray512B);
-                case 1024: return s_arena_pool_allocate(a, cArenaTypeArray1024B);
-                case 2048: return s_arena_pool_allocate(a, cArenaTypeArray2048B);
-                case 4096: return s_arena_pool_allocate(a, cArenaTypeArray4096B);
-                case 8192: return s_arena_pool_allocate(a, cArenaTypeArray8192B);
-                default: ASSERT(size <= 8192); break;
+                case 8: array = s_arena_pool_allocate(a, cArenaTypeArray8B); break;
+                case 16: array = s_arena_pool_allocate(a, cArenaTypeArray16B); break;
+                case 32: array = s_arena_pool_allocate(a, cArenaTypeArray32B); break;
+                case 64: array = s_arena_pool_allocate(a, cArenaTypeArray64B); break;
+                case 128: array = s_arena_pool_allocate(a, cArenaTypeArray128B); break;
+                case 256: array = s_arena_pool_allocate(a, cArenaTypeArray256B); break;
+                case 512: array = s_arena_pool_allocate(a, cArenaTypeArray512B); break;
+                case 1024: array = s_arena_pool_allocate(a, cArenaTypeArray1024B); break;
+                case 2048: array = s_arena_pool_allocate(a, cArenaTypeArray2048B); break;
+                case 4096: array = s_arena_pool_allocate(a, cArenaTypeArray4096B); break;
+                case 8192: array = s_arena_pool_allocate(a, cArenaTypeArray8192B); break;
+                case 16384: array = s_arena_pool_allocate(a, cArenaTypeArray16384B); break;
+                default: ASSERT(size <= 16384); break;
             }
-            return nullptr;
+
+            if (array == nullptr)
+            {
+                PANICS("Failed to allocate array");
+            }
+
+            return array;
         }
 
         static void s_free_pointer(allocator_t* a, void* ptr) { s_arena_pool_free(a, ptr); }
@@ -678,7 +686,6 @@ namespace ncore
             {
                 s_free_node(a, node);
                 s_free_region_struct(a, region);
-                PANICS("Failed to allocate v3 region slots");
                 return nullptr;
             }
 
@@ -904,7 +911,6 @@ namespace ncore
                 const bin_config_t& bin            = a->m_bin_config_array[bin_index];
                 s_chunk_info(a, chunk).m_bin_index = bin_index;
                 chunk->m_bin0                      = 0;
-                chunk->m_o_tags                    = 0xffffffffu;
                 if (chunk->m_o_bin1 != 0xffffffffu)
                 {
                     u32*      array = s_array_from_offset(a, chunk->m_o_bin1);
@@ -942,18 +948,32 @@ namespace ncore
             if (shift > 6)
             {
                 bin1 = s_allocate_array(a, (u32)1 << (shift - 3));
+                if (bin1 == nullptr)
+                {
+                    s_free_node(a, node);
+                    s_free_chunk_struct(a, chunk);
+                    return nullptr;
+                }
             }
 
-            // tags (an array of u32), one tag for each item
-            void* tags      = s_allocate_array(a, (u32)1 << shift);
-            chunk->m_o_tags = s_array_to_offset(a, tags);
+            const u32 tag_bytes = ((u32)1 << shift) * sizeof(u32);
+            void*     tags      = s_allocate_array(a, tag_bytes);
+            if (tags == nullptr)
+            {
+                if (bin1 != nullptr)
+                    s_free_array(a, bin1);
+                s_free_node(a, node);
+                s_free_chunk_struct(a, chunk);
+                return nullptr;
+            }
+            g_memory_fill(tags, 0, tag_bytes);
 
             const s32 slot_index = s_region_pop_slot(a, region);
             ASSERT(slot_index >= 0);
             const u8 slot_shift = a->m_region_config_array[s_region_info(a, region).m_region_cfg_index].m_chunk_size_shift;
             v_alloc_commit(s_region_slot_address(a, region, (u16)slot_index), (uint_t)1 << slot_shift);
 
-            chunk->m_o_tags          = 0xffffffffu;
+            chunk->m_o_tags          = s_array_to_offset(a, tags);
             chunk->m_o_region        = s_region_to_offset(a, region);
             chunk->m_bin0            = 0;
             chunk->m_o_bin1          = bin1 == nullptr ? 0xffffffffu : s_array_to_offset(a, bin1);
@@ -1101,6 +1121,9 @@ namespace ncore
                     index = (u32)free_item;
                 }
             }
+
+            u32* tags   = s_array_from_offset(a, chunk->m_o_tags);
+            tags[index] = 0;
 
             chunk->m_item_count += 1;
             if (chunk->m_item_count == capacity)
@@ -1319,6 +1342,7 @@ namespace ncore
             const u64              region_base_offset = (u64)region_info.m_lookup_index << a->m_min_region_sizeshift;
             const u64              region_size        = (u64)1 << region_config.m_region_size_shift;
             ASSERT(memory_offset >= region_base_offset && memory_offset - region_base_offset < region_size);
+            CC_UNUSED(region_size);
 
             const u32 slot_index = (u32)((memory_offset - region_base_offset) >> region_config.m_chunk_size_shift);
             ASSERT(slot_index < region->m_capacity);
@@ -1337,6 +1361,7 @@ namespace ncore
             ASSERT(pool.m_allocation_size > 0);
             ASSERT(object_in_pool < pool.m_cursor);
             ASSERT(object_in_pool % pool.m_allocation_size == 0);
+            CC_UNUSED(object_in_pool);
 
             ASSERT(pool.m_type == cArenaTypeChunk || pool.m_type == cArenaTypeBlock);
             if (pool.m_type == cArenaTypeBlock)
@@ -1367,6 +1392,8 @@ namespace ncore
             const u64 slot_offset = region_base_offset + ((u64)slot_index << region_config.m_chunk_size_shift);
             const u64 slot_size   = (u64)1 << region_config.m_chunk_size_shift;
             ASSERT(memory_offset >= slot_offset && memory_offset - slot_offset < slot_size);
+            CC_UNUSED(slot_offset);
+            CC_UNUSED(slot_size);
             chunk = candidate;
             return true;
         }
@@ -1511,6 +1538,19 @@ namespace ncore
             return false;
         }
 
+        static u32* s_chunk_tag_from_pointer(allocator_t* a, chunk_t* chunk, const void* ptr)
+        {
+            const region_t*     region        = s_region_from_offset(a, chunk->m_o_region);
+            const chunk_info_t& chunk_info    = s_chunk_info(a, chunk);
+            byte*               chunk_address = s_region_slot_address(a, region, chunk_info.m_slot_index);
+            ASSERT((uint_t)ptr >= (uint_t)chunk_address);
+            const u32 offset = (u32)((uint_t)ptr - (uint_t)chunk_address);
+            const u32 index  = offset / chunk->m_item_size;
+            ASSERT(index < chunk->m_item_free_index);
+            u32* tags = s_array_from_offset(a, chunk->m_o_tags);
+            return &tags[index];
+        }
+
         bool set_tag(allocator_t* a, void* ptr, u32 assoc)
         {
             if (a == nullptr || ptr == nullptr)
@@ -1523,19 +1563,11 @@ namespace ncore
 
             if (chunk != nullptr)
             {
-                if (chunk->m_o_tags != 0xffffffff)
-                {
-                    ASSERT(chunk->m_item_count > 0);
-                    const u32 item_size     = chunk->m_item_size;
-                    region_t* region        = s_region_from_offset(a, chunk->m_o_region);
-                    byte*     chunk_address = s_region_slot_address(a, region, s_chunk_info(a, chunk).m_slot_index);
-                    ASSERT((uint_t)ptr >= (uint_t)chunk_address);
-                    const u32 offset = (u32)((uint_t)ptr - (uint_t)chunk_address);
-                    const u32 index  = (u32)(offset / item_size);
-                    u32*      tags   = s_array_from_offset(a, chunk->m_o_tags);
-                    tags[index]      = assoc;
-                    return true;
-                }
+                u32* tag = s_chunk_tag_from_pointer(a, chunk, ptr);
+                if (tag == nullptr)
+                    return false;
+                *tag = assoc;
+                return true;
             }
             else if (block != nullptr)
             {
@@ -1555,28 +1587,20 @@ namespace ncore
             if (!s_get_chunk_or_block_from_pointer(a, ptr, chunk, block))
                 return false;
 
-            tag = 0;
             if (chunk != nullptr)
             {
-                if (chunk->m_o_tags != 0xffffffff)
-                {
-                    ASSERT(chunk->m_item_count > 0);
-                    const u32 item_size     = chunk->m_item_size;
-                    region_t* region        = s_region_from_offset(a, chunk->m_o_region);
-                    byte*     chunk_address = s_region_slot_address(a, region, s_chunk_info(a, chunk).m_slot_index);
-                    ASSERT((uint_t)ptr >= (uint_t)chunk_address);
-                    const u32  offset = (u32)((uint_t)ptr - (uint_t)chunk_address);
-                    const u32  index  = (u32)(offset / item_size);
-                    const u32* tags   = s_array_from_offset(a, chunk->m_o_tags);
-                    tag               = tags[index];
-                }
+                const u32* item_tag = s_chunk_tag_from_pointer(a, chunk, ptr);
+                if (item_tag == nullptr)
+                    return false;
+                tag = *item_tag;
+                return true;
             }
-            else if (block != nullptr)
+            if (block != nullptr)
             {
                 tag = block->m_tag;
+                return true;
             }
-
-            return true;
+            return false;
         }
 
     }  // namespace nsuperallocv3

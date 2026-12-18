@@ -127,22 +127,23 @@ namespace ncore
 
         enum arena_pool_type_t
         {
-            cArenaTypeChunk      = 0,
-            cArenaTypeRegion     = 1,
-            cArenaTypeBlock      = 2,
-            cArenaTypeNode       = 3,
-            cArenaTypeArray8B    = 4,
-            cArenaTypeArray16B   = 5,
-            cArenaTypeArray32B   = 6,
-            cArenaTypeArray64B   = 7,
-            cArenaTypeArray128B  = 8,
-            cArenaTypeArray256B  = 9,
-            cArenaTypeArray512B  = 10,
-            cArenaTypeArray1024B = 11,
-            cArenaTypeArray2048B = 12,
-            cArenaTypeArray4096B = 13,
-            cArenaTypeArray8192B = 14,
-            cArenaTypeCount      = cArenaTypeArray8192B + 1
+            cArenaTypeChunk       = 0,
+            cArenaTypeRegion      = 1,
+            cArenaTypeBlock       = 2,
+            cArenaTypeNode        = 3,
+            cArenaTypeArray8B     = 4,
+            cArenaTypeArray16B    = 5,
+            cArenaTypeArray32B    = 6,
+            cArenaTypeArray64B    = 7,
+            cArenaTypeArray128B   = 8,
+            cArenaTypeArray256B   = 9,
+            cArenaTypeArray512B   = 10,
+            cArenaTypeArray1024B  = 11,
+            cArenaTypeArray2048B  = 12,
+            cArenaTypeArray4096B  = 13,
+            cArenaTypeArray8192B  = 14,
+            cArenaTypeArray16384B = 15,
+            cArenaTypeCount       = cArenaTypeArray16384B + 1
         };
 
         enum
@@ -221,7 +222,7 @@ namespace ncore
         bool validate_alloc_configs(const alloc_config_t* configs, u32 count, u32 D);
 
         // managed_size must be a nonzero multiple of 16 MiB, no greater than 1 TiB.
-        // arena_region_size must be a power of two, between 8192 and 64 MiB, at
+        // arena_region_size must be a power of two, between 64 KiB and 64 MiB, at
         // least one system page, and its system page count must fit in u16.
         // arena_size must be a nonzero multiple of it, fit in 32-bit offsets, and
         // contain fewer than 16384 arena regions. D must be 2, 4 or 8;
@@ -244,8 +245,11 @@ namespace ncore
         void* allocate(allocator_t* a, u32 size);
         void  deallocate(allocator_t* a, void* item);
         bool  get_size(allocator_t* a, void* ptr, u32& size);
-        bool  set_tag(allocator_t* a, void* ptr, u32 assoc);
-        bool  get_tag(allocator_t* a, void* ptr, u32& tag);
+        // Tags start at zero on allocation, including reused allocations.
+        // Interior pointers refer to their containing item. Invalid lookups return
+        // false; get_tag leaves its output unchanged on failure.
+        bool set_tag(allocator_t* a, void* ptr, u32 assoc);
+        bool get_tag(allocator_t* a, void* ptr, u32& tag);
 
         namespace ntest
         {
