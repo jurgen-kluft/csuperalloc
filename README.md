@@ -2,8 +2,7 @@
 
 A library that provides cross-platform usage of a virtual memory allocator.
 
-Note: v3 is the latest version of this allocator.
-Note: See [ccode](https://github.com/jurgen-kluft/ccode) on how to generate the buildfiles.
+Note: v3 is the latest version of this allocator. 
 
 ## Superalloc
 
@@ -46,10 +45,13 @@ public:
 Note: Benchmarks are still to be done.  
 Note: Unittest contains a test called `stress test` that executes 512K operations (allocation / deallocation)
 
+## Build Instructions
+
+See [ccode](https://github.com/jurgen-kluft/ccode) on how to generate the buildfiles.
+
 ## WIP
 
 Some things missing:
 
 - not multi-thread safe (wip)
 - cached chunks are not limited so nothing is released back in terms of unused physical pages. 
-
