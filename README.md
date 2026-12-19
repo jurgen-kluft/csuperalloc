@@ -2,11 +2,12 @@
 
 A library that provides cross-platform usage of a virtual memory allocator.
 
+Note: v3 is the latest version of this allocator.
 Note: See [ccode](https://github.com/jurgen-kluft/ccode) on how to generate the buildfiles.
 
 ## Superalloc
 
-Currently this allocator, called 'superalloc', is implemented in C++ and is around 1200 lines 
+Currently this allocator, called 'superalloc', is implemented in C++ and is around 1600 lines 
 of code for the core.
 This allocator is very configurable and all book-keeping data is outside of the managed memory
 making it very suitable for different types of memory (read-only, GPU etc..).
